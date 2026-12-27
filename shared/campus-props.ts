@@ -4,10 +4,11 @@ import type { Obstacle } from './collision.ts';
 import type { Pt } from './map.ts';
 
 export interface Placed { at: Pt; a: number }
-export interface CampusFence { line: Pt[]; height: number; style: 'white' | 'brick' | 'mesh' }
+export interface CampusFence { line: Pt[]; height: number; style: 'white' | 'brick' | 'low-brick' | 'mesh' }
 export const CAMPUS_FENCES: CampusFence[] = [
-  { style: 'white', height: 1.7, line: [[-339.2, -127], [-359.2, 8], [-366, 48]] },               // west side of the campus
-  { style: 'brick', height: 1.8, line: [[-362, 120.3], [-281.6, 182.1], [-245, 207.6]] },           // along the highway
+  { style: 'white', height: 1.98, line: [[-339.2, -127], [-359.2, 8], [-366.1, 47.8]] },           // west side of the campus into First Gate
+  { style: 'low-brick', height: 2.2, line: [[-380, 106], [-362, 120.3], [-281.6, 182.1], [-247.8, 207.2]] }, // highway NW of Main Gate
+  { style: 'low-brick', height: 2.2, line: [[-197.8, 234.8], [-189, 246.5], [-165, 263], [-149, 273.5], [-138, 279.5], [-125, 284]] }, // highway SE of Main Gate
   { style: 'brick', height: 1.6, line: [[-141, 77.8], [-134.6, 78.6], [-135.4, 104]] },             // corner of Teachers Housing Road
   { style: 'mesh', height: 2.2, line: [[80, 23.2], [109, 18.3]] },                                  // school field
   { style: 'mesh', height: 2.2, line: [[113, 17.6], [146, 12]] },

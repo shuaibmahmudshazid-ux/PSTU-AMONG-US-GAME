@@ -9,13 +9,12 @@ export const buildings = [
   { id: 'e5', name: 'Sufia Kamal Hall', levels: 3, kind: 'hall', box: [-141, -166, -122, -143] },
   { id: 'e6', name: '', levels: 1, kind: 'campus', box: [-184, 9, -168, 20] },
   { id: 'e7', name: '', levels: 2, kind: 'construction', box: [104, -120, 142, -104] },
-  { id: 'e8', name: '', levels: 2, kind: 'construction', box: [360, -186, 426, -156] },
+  { id: 'e8', name: 'Sher-e-Bangla Hall', levels: 10, kind: 'hall', box: [360, -186, 426, -156] },
   { id: 'e9', name: '', levels: 1, kind: 'campus', box: [387, 4, 407, 20] },
   { id: 'e10', name: 'Ansar Barrack', levels: 2, kind: 'construction', box: [360, 56, 386, 82] },
   { id: 'e11', name: '', levels: 1, kind: 'campus', box: [412, 60, 428, 72] },
   { id: 'e12', name: 'Srijanee Bidyaniketan', levels: 1, kind: 'campus', box: [135, -54, 143, -8] },
   { id: 'e13', name: 'Pirtala Bazar Jame Mosque', levels: 2, kind: 'other', box: [-26, 43, -13, 58] },
-  { id: 'e14', name: '', levels: 1, kind: 'campus', box: [-365.6, 58.7, -361.8, 61.7] },
   { id: 'e15', name: 'Dumki Medicare Diagnostic Center', levels: 3, kind: 'other', box: [-24, 95, -11, 107] },
   { id: 'e16', name: 'Staff Quarter', levels: 2, kind: 'campus', box: [250, 144, 272, 154] },
 ];
@@ -34,6 +33,7 @@ export const points = [
   { id: 'q4', name: 'Shundarban Courier', kind: 'place', at: [70, 232] },
   { id: 'q5', name: 'Surokkha Diagnostic', kind: 'place', at: [-238, 240] },
   { id: 'q7', name: 'Nil Komol Shetu', kind: 'place', at: [-111.2, 55.7] },
+  { id: 'q8', name: 'Obodan Chinho', kind: 'memorial', at: [-354.4, 48.4] },
   { id: 'q6', name: 'Soft Bite Dumki', kind: 'place', at: [-388, 74] },
 ];
 
@@ -61,7 +61,7 @@ export const areas = [
   { id: 'a10', name: 'Bijoy-24 Hall Play Ground', ring: [[240, -36], [281, -36], [282, 1], [240, 4]] },
   { id: 'a11', name: 'Volleyball Court', surface: 'sand', ring: [[529, -58], [547, -58], [547, -46], [529, -46]] },
   { id: 'a12', name: '', surface: 'sand', ring: [[-290.8, -60], [-287.8, -60.4], [-285.4, -40.4], [-288.4, -40]] },
-  { id: 'a1', name: 'Swadhinata Chattar', surface: 'paved', ring: [[-226, 71], [-216, 71.8], [-216, 80], [-226, 80]] },
+  { id: 'a1', name: 'Mukto Bangla', surface: 'paved', ring: [[-226, 71], [-216, 71.8], [-216, 80], [-226, 80]] },
   { id: 'a7', name: '', surface: 'tile', ring: [[-212.6, 97], [-226, 105.6], [-227, 114.5], [-214, 127]] },
   { id: 'a2', name: '', surface: 'sand', ring: [[-203, 166], [-140, 166], [-140, 232], [-165, 240], [-205, 214]] },
   { id: 'a3', name: '', surface: 'sand', ring: [[355, 4], [534, 0], [534, 132], [355, 138]] },

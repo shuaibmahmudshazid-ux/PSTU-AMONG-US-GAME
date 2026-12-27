@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap } from '../../shared/map.ts';
-import { GATE, LEAVES, mainGatePose } from '../../shared/main-gate.ts';
-import { brickTexture, canvasTexture } from './textures.ts';
+import { GATE, gateToWorld, LEAVES, MAIN_GATE_WINGS, mainGatePose } from '../../shared/main-gate.ts';
+import { brickTexture, canvasTexture, pstuLogoTexture } from './textures.ts';
 
-const BLACK = 0x1c1d20, TERRACOTTA = 0xa8512f, PINK = 0xe39a90;
+const BLACK = 0x1c1d20, TERRACOTTA = 0xa8512f, PANEL = 0xebe6dc, FINIAL = 0xe5d3ad;
 
 /** Steel gate leaf: spiked bars with ornamental bands. */
 const leafTexture = () => canvasTexture(256, 512, (g) => {
@@ -42,25 +42,6 @@ function fitText(g: CanvasRenderingContext2D, text: string, y: number, size: num
   g.fillText(text, g.canvas.width / 2, y);
 }
 const BANGLA = '"Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", sans-serif';
-
-/** Simplified stand-in for the crest on the booth, not a copy of the university logo. */
-function paintCrest(g: CanvasRenderingContext2D) {
-  const shield = () => {
-    g.beginPath(); g.moveTo(40, 12); g.lineTo(216, 12); g.lineTo(216, 130);
-    g.quadraticCurveTo(210, 200, 128, 226); g.quadraticCurveTo(46, 200, 40, 130); g.closePath();
-  };
-  shield(); g.fillStyle = '#17301f'; g.fill();
-  g.save(); g.clip();
-  g.fillStyle = '#2d6fa8'; g.fillRect(62, 34, 60, 30); g.fillRect(150, 34, 44, 30);
-  g.fillStyle = '#3a8fd0'; g.fillRect(90, 158, 76, 12);
-  g.fillStyle = '#c23b2c'; g.beginPath(); g.arc(128, 156, 16, Math.PI, 0); g.fill();
-  g.strokeStyle = '#c9a24a'; g.lineWidth = 9; g.beginPath(); g.arc(128, 118, 68, 0, Math.PI); g.stroke();
-  g.restore();
-  shield(); g.strokeStyle = '#0d1a12'; g.lineWidth = 8; g.stroke();
-  g.fillStyle = '#152a1c'; g.beginPath();
-  g.moveTo(8, 206); g.lineTo(60, 222); g.quadraticCurveTo(128, 256, 196, 222); g.lineTo(248, 206);
-  g.lineTo(236, 252); g.quadraticCurveTo(128, 300, 20, 252); g.closePath(); g.fill();
-}
 
 export function createMainGate(map: GameMap): THREE.Group | null {
   const pose = mainGatePose(map);
@@ -122,24 +103,31 @@ export function createMainGate(map: GameMap): THREE.Group | null {
     }
   }
 
-  // Boundary walls: pink panels in a terracotta frame.
+  // Decorative wing walls: warm off-white plastered panels in a terracotta frame, with spherical finials and dark wrought-iron spikes.
   const spikes: THREE.BufferGeometry[] = [];
-  for (const [x0, x1] of [[wall.left, block.x0], [pier.x1, wall.right]]) {
-    const d = wall.depth / 2, n = Math.round((x1 - x0) / 4), step = (x1 - x0) / n;
-    solid([x0, x1], [0, 0.5], [-d - 0.02, d + 0.02], 0x2b3438);
-    solid([x0, x1], [0.5, wall.height - 0.18], [-d + 0.06, d - 0.06], PINK);
-    solid([x0, x1], [0.5, 0.72], [-d, d], TERRACOTTA);
-    solid([x0, x1], [wall.height - 0.3, wall.height], [-d - 0.04, d + 0.04], TERRACOTTA);
+  const toLocal = ([wx, wz]: readonly [number, number]): [number, number] => {
+    const dx = wx - pose.at[0], dz = wz - pose.at[1], c = Math.cos(pose.angle), s = Math.sin(pose.angle);
+    return [dx * c - dz * s, dx * s + dz * c];
+  };
+  const m = new THREE.Matrix4();
+  for (const w of MAIN_GATE_WINGS) {
+    const start = toLocal(gateToWorld(pose, w.side === 'west' ? block.x0 : pier.x1, 0)), end = toLocal(w.end);
+    const dx = end[0] - start[0], dz = end[1] - start[1], len = Math.hypot(dx, dz), rot = Math.atan2(-dz, dx);
+    const d = wall.depth / 2, h = wall.height, n = w.panels, step = len / n;
+    m.makeRotationY(rot).setPosition(start[0], 0, start[1]);
+    const wbox = (x: Range, y: Range, z: Range, color: number) => paint(box(x, y, z).applyMatrix4(m), color);
+    wbox([0, len], [0, 0.36], [-d - 0.02, d + 0.02], 0x2b3438);
+    wbox([0, len], [0.36, h - 0.16], [-d + 0.06, d - 0.06], PANEL);
+    wbox([0, len], [0.36, 0.56], [-d, d], TERRACOTTA);
+    wbox([0, len], [h - 0.24, h], [-d - 0.04, d + 0.04], TERRACOTTA);
     for (let i = 0; i <= n; i++) {
-      const x = Math.min(x1 - 0.12, Math.max(x0 + 0.12, x0 + i * step));
-      solid([x - 0.12, x + 0.12], [0.5, wall.height - 0.1], [-d, d], TERRACOTTA);
+      const x = Math.min(len - 0.14, Math.max(0.14, i * step));
+      wbox([x - 0.14, x + 0.14], [0.36, h + 0.06], [-d - 0.03, d + 0.03], TERRACOTTA);
+      if (i > 0) paint(new THREE.SphereGeometry(0.13, 10, 8).translate(x, h + 0.18, 0).applyMatrix4(m), FINIAL);
     }
-    const s = new THREE.PlaneGeometry(x1 - x0, 0.6);
-    for (let i = 0; i < 4; i++) s.attributes.uv.setX(i, s.attributes.uv.getX(i) * Math.round((x1 - x0) / 0.6));
-    spikes.push(s.translate((x0 + x1) / 2, wall.height + 0.3, 0));
-    const lamp = x0 < 0 ? x1 - 0.3 : x0 + 0.3;
-    paint(new THREE.SphereGeometry(0.15, 12, 8).translate(lamp, wall.height + 0.28, 0.12), 0xffffff);
-    solid([lamp - 0.03, lamp + 0.03], [wall.height, wall.height + 0.16], [0.09, 0.15], BLACK);
+    const s = new THREE.PlaneGeometry(len, 0.48);
+    for (let i = 0; i < 4; i++) s.attributes.uv.setX(i, s.attributes.uv.getX(i) * Math.round(len / 0.55));
+    spikes.push(s.translate(len / 2, h + 0.24, 0).applyMatrix4(m));
   }
 
   const leaves = LEAVES.map((l) => new THREE.PlaneGeometry(l.length, GATE.leafHeight)
@@ -170,7 +158,7 @@ export function createMainGate(map: GameMap): THREE.Group | null {
       fitText(g, 'Technology University', 174, 92, 990, 'Arial, sans-serif');
     }
   }));
-  sign(1.25, 1.35, 0, 3.62, z, canvasTexture(256, 280, paintCrest));
+  sign(1.25, 1.35, 0, 3.62, z, pstuLogoTexture());
   sign(0.78, 0.5, 0, 1.02, z, canvasTexture(256, 164, (g) => {
     g.fillStyle = '#f7f7f4'; g.fillRect(0, 0, 256, 164);
     g.strokeStyle = '#222'; g.lineWidth = 6; g.strokeRect(5, 5, 246, 154);

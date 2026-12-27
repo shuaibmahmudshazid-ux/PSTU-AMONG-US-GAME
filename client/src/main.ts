@@ -27,22 +27,28 @@ import { num, onLang, placeName, tr } from './lang.ts';
 import { Wardrobe } from './wardrobe.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
-const canvas = $<HTMLCanvasElement>('game');
-const touch = matchMedia('(pointer: coarse)').matches;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 700);
-const world = new CollisionWorld(map);
-const scene = buildScene(map, renderer.capabilities.getMaxAnisotropy());
-const fog = scene.fog;
-const sky = createSky(touch);
-scene.add(sky, ...ZONES.map((z) => createMeetingTable(z.table)));
-const fence = new ZoneFence(scene);
-const trees = new Trees(scene, world.trees, touch ? 40 : 75); // less detail on phones
-const grass = new Grass(scene, map, world, touch ? 1100 : 4200);
-let model = new PlayerModel(COLORS[0]);
-model.root.rotation.y = Math.PI; // face the campus
-scene.add(model.root);
+async function boot() {
+  // Yield a frame so the GPU-animated splash loader paints immediately before heavy world construction.
+  await nextFrame();
+  const canvas = $<HTMLCanvasElement>('game');
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 700);
+  const world = new CollisionWorld(map);
+  await nextFrame();
+  const scene = buildScene(map, renderer.capabilities.getMaxAnisotropy());
+  const fog = scene.fog;
+  const sky = createSky(touch);
+  scene.add(sky, ...ZONES.map((z) => createMeetingTable(z.table)));
+  const fence = new ZoneFence(scene);
+  await nextFrame();
+  const trees = new Trees(scene, world.trees, touch ? 40 : 75); // less detail on phones
+  const grass = new Grass(scene, map, world, touch ? 1100 : 4200);
+  let model = new PlayerModel(COLORS[0]);
+  model.root.rotation.y = Math.PI; // face the campus
+  scene.add(model.root);
 
 const gate = map.points.find((p) => p.name === 'Main Gate')?.at ?? [0, 0];
 const [sx, sz] = world.nearestFree(gate[0], gate[1] + 9);
@@ -93,13 +99,20 @@ onLang(() => net.onChange());
 net.onChange(); // the saved character
 
 function resize() {
+  const w = Math.max(1, Math.round(canvas.clientWidth || visualViewport?.width || innerWidth));
+  const h = Math.max(1, Math.round(canvas.clientHeight || visualViewport?.height || innerHeight));
   renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2));
-  renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight;
-  camera.fov = innerWidth < innerHeight ? 72 : 60;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  // Sync vertical FOV to the screen's aspect ratio so tall portrait and wide landscape phones stay well framed.
+  camera.fov = camera.aspect >= 1
+    ? (camera.aspect > 1.9 ? 56 : 60)
+    : THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(0.55 / camera.aspect)), 62, 84);
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
+addEventListener('orientationchange', () => setTimeout(resize, 120));
+visualViewport?.addEventListener('resize', resize);
 resize();
 
 // Nothing that casts a shadow moves (the player has a round one), so the shadow map is only redrawn
@@ -146,7 +159,9 @@ function updateCamera(dt: number) {
   camera.updateProjectionMatrix();
   model.root.scale.setScalar(input.topView ? 1 + 5 * input.topZoom : 1);
   if (input.topView) { updateTopCamera(); return; }
-  const { yaw, pitch } = input, distance = Math.min(input.distance, net.inGame && net.alive ? 10 : 40); // no spying from high up during a game
+  const { yaw, pitch } = input;
+  const aspectBoost = camera.aspect < 0.75 ? Math.min(1.25, 0.75 / camera.aspect) : 1;
+  const distance = Math.min(input.distance * aspectBoost, net.inGame && net.alive ? 10 : 40); // no spying from high up during a game
   eyeY = THREE.MathUtils.damp(eyeY, 1.7 + player.y, 10, dt); // follows a jump softly
   const eye: [number, number, number] = [player.x, eyeY, player.z];
   const dir = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
@@ -176,7 +191,7 @@ function updateInfo() {
     : tr('কাছে কোনো ভবন নেই', 'No building nearby');
 }
 
-let last = performance.now(), slow = 0, frames = 0;
+let last = performance.now(), slow = 0, frames = 0, warmed = 0;
 renderer.setAnimationLoop((now) => {
   const real = (now - last) / 1000;
   const dt = Math.min(real, 0.1);
@@ -211,6 +226,16 @@ renderer.setAnimationLoop((now) => {
   if (!view.open) view.update(x, z, model.root.rotation.y);
   renderer.render(scene, camera);
 
+  // Reveal the page only after 2 full GPU frames (shaders + shadow map + portrait warmed up) for a smooth fade-in.
+  if (warmed < 2 && ++warmed === 2) {
+    document.body.classList.add('loaded');
+    const loader = document.getElementById('loader');
+    if (loader) {
+      loader.classList.add('done');
+      setTimeout(() => { loader.remove(); document.getElementById('boot')?.remove(); }, 500);
+    }
+  }
+
   frames++; slow += real;
   if (slow > 0.5) {
     const { calls, triangles } = renderer.info.render;
@@ -224,3 +249,6 @@ renderer.setAnimationLoop((now) => {
 setInterval(() => { if (performance.now() - last > 250) voice.update(input.yaw); }, 300);
 
 if (import.meta.env.DEV || import.meta.env.VITE_TEST) Object.assign(window, { game: { player, input, world, renderer, camera, map, trees, net, others, lobby, match, tasks, voice, sound } });
+}
+
+void boot();

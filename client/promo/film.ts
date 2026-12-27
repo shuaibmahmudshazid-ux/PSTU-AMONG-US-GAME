@@ -144,7 +144,7 @@ function ui(name: string, x: number, y: number, w: number, k: number, part = 1) 
   g.fillStyle = '#142730'; rounded(-w / 2 + 10, -h / 2 + 10, w - 20, h - 20, 26); g.fill(); g.shadowColor = 'transparent';
   rounded(-w / 2 + 4, -h / 2 + 4, w - 8, h - 8, 28); g.clip(); g.drawImage(p, 0, 0, p.width, p.height * part, -w / 2, -h / 2, w, h); g.restore();
 }
-/** PSTU AMONG US, letters pressed together by a hit. */
+/** PSTU IMPOSTER, letters pressed together by a hit. */
 function logo(x: number, y: number, s: number, t: number, glow = 0) {
   const k = out(t / 0.45); if (t < 0) return;
   g.save(); g.translate(x, y); g.scale(s * mix(1.5, 1, k), s * mix(1.5, 1, k)); g.globalAlpha = clamp(t / 0.08); g.transform(1, 0, -0.1, 1, 0, 0); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
@@ -152,7 +152,7 @@ function logo(x: number, y: number, s: number, t: number, glow = 0) {
     g.font = EN(px); g.shadowColor = glow ? `rgba(255,70,40,${glow})` : '#000c'; g.shadowBlur = 50; g.lineWidth = px * 0.13; g.strokeStyle = '#0c171d'; g.strokeText(text, 0, dy); g.shadowColor = 'transparent';
     const f = g.createLinearGradient(0, dy - px * 0.75, 0, dy); f.addColorStop(0, a); f.addColorStop(1, b); g.fillStyle = f; g.fillText(text, 0, dy);
   };
-  draw('PSTU', 150, -70, '#ffffff', '#cfdce2'); draw('AMONG US', 210, 110, '#ffb347', '#e23a26');
+  draw('PSTU', 150, -70, '#ffffff', '#cfdce2'); draw('IMPOSTER', 210, 110, '#ffb347', '#e23a26');
   g.restore();
 }
 

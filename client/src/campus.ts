@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { Pt } from '../../shared/map.ts';
 import {
-  BENCHES, BUSES, CAMPUS_FENCES, EASYBIKES, FLOODLIGHTS, FLOWER_BED, GOALS, LAMPS, MEMORIAL, NORTH_POLES,
+  BENCHES, CAMPUS_FENCES, EASYBIKES, FLOODLIGHTS, FLOWER_BED, GOALS, LAMPS, MEMORIAL, NORTH_POLES,
 } from '../../shared/campus-props.ts';
 import { Painter } from './paint.ts';
+import { canvasTexture, pstuLogoTexture } from './textures.ts';
 
 const WHITE = 0xf0eee6, STEEL = 0xaeb4b5, BRICK = 0x9c4a35;
 
@@ -23,6 +24,23 @@ export function createCampusDetails(): THREE.Group {
       for (const y of [0.15, height / 2, height]) p.box([0, len], [y, y + 0.05], [-0.025, 0.025], 0x2a8a50);
       const q = [at(0, 0.15), at(len, 0.15), at(len, height), at(0, height)], uv = [[0, 0], [len * 4, 0], [len * 4, height * 4], [0, height * 4]];
       for (const k of [0, 1, 2, 0, 2, 3]) { mesh.push(...q[k]); meshUv.push(...uv[k]); }
+      return;
+    }
+    if (style === 'low-brick') { // low weathered exposed brick wall (~1.05 m) + vertical metal posts and cross-laced barbed wire
+      const mh = 1.05;
+      p.box([0, len], [0, mh], [-0.1, 0.1], 0x874432);
+      p.box([0, len], [0, 0.25], [-0.12, 0.12], 0x5c473e);
+      p.box([0, len], [mh, mh + 0.08], [-0.14, 0.14], 0xb2b0a8);
+      for (let k = 0; k <= n; k++) {
+        const x = (k * len) / n;
+        p.box([x - 0.16, x + 0.16], [0, mh + 0.1], [-0.16, 0.16], 0x944b38);
+        p.box([x - 0.025, x + 0.025], [mh + 0.08, height], [-0.025, 0.025], 0x43464a);
+      }
+      for (const y of [mh + 0.32, mh + 0.58, mh + 0.84, height - 0.05]) wires.push(...at(0, y), ...at(len, y));
+      for (let k = 0; k < n; k++) { // cross-laced barbed wire between adjacent posts
+        const s0 = (k * len) / n, s1 = ((k + 1) * len) / n;
+        wires.push(...at(s0, mh + 0.2), ...at(s1, height - 0.08), ...at(s1, mh + 0.2), ...at(s0, height - 0.08));
+      }
       return;
     }
     const brick = style === 'brick';
@@ -57,37 +75,228 @@ export function createCampusDetails(): THREE.Group {
     for (const x of [-3.65, 3.65]) { p.box([x - 0.06, x + 0.06], [0, 2.44], [-0.06, 0.06], 0xffffff); p.rod([x, 2.4, 0], [x, 0, -1.6], 0.03, 0xe6e6e6, 4); }
     p.box([-3.71, 3.71], [2.38, 2.5], [-0.06, 0.06], 0xffffff);
   }
-  for (const { at, a } of BUSES) { // blue and white university bus; the front is +z
+  EASYBIKES.forEach(({ at, a }, i) => { // detailed Bangladeshi battery auto-rickshaws (+z is front)
+    const body = [0x1c6e42, 0x1c6e42, 0x9e2624, 0x1c6e42, 0x1e5399, 0x1c6e42][i % 6];
+    const bodyDark = [0x145230, 0x145230, 0x761b19, 0x145230, 0x153d73, 0x145230][i % 6];
+    const seat = 0xa85a3a, seatDark = 0x7a3d24, chrome = 0xd6dce0, canopy = 0x24272a, trim = 0xa5c28a, tire = 0x1c1e20, rim = 0xbac0c4, glass = 0xb8d4dc;
     p.at(at[0], at[1], a);
-    p.box([-1.2, 1.2], [0.45, 1.35], [-4.6, 4.6], 0x1f63ae); p.box([-1.2, 1.2], [1.35, 1.5], [-4.6, 4.6], 0xf4f4f0);
-    p.box([-1.17, 1.17], [1.5, 2.45], [-4.55, 4.5], 0x1d2b33); p.box([-1.2, 1.2], [2.45, 2.95], [-4.6, 4.55], 0x2a7cc9);
-    for (let z = -4.5; z < 4.6; z += 1.3) for (const x of [-1.2, 1.14]) p.box([x, x + 0.06], [1.5, 2.45], [z - 0.06, z + 0.06], 0x2a7cc9);
-    for (const z of [-2.9, 2.9]) for (const x of [-1.05, 1.05]) p.add(new THREE.CylinderGeometry(0.48, 0.48, 0.34, 14).rotateZ(Math.PI / 2).translate(x, 0.48, z), 0x1a1a1c);
-    for (const x of [-0.85, 0.85]) p.box([x - 0.18, x + 0.18], [0.8, 1], [4.6, 4.65], 0xfff6cf);
-    p.box([-0.9, 0.9], [2.55, 2.85], [4.55, 4.6], 0xf4f4f0);
-  }
-  EASYBIKES.forEach(({ at, a }, i) => { // three-wheeled easy bikes
-    const body = [0x1d8a5a, 0xc23a2c, 0x2563a8][i % 3];
-    p.at(at[0], at[1], a);
-    p.box([-0.55, 0.55], [0.35, 0.75], [-1.25, 0.5], body); p.box([-0.32, 0.32], [0.35, 0.95], [0.5, 1.2], body);
-    p.box([-0.52, 0.52], [0.75, 0.85], [-1, -0.55], 0x3a2a24); p.box([-0.52, 0.52], [0.85, 1.3], [-1.2, -1.08], 0x3a2a24);
-    p.box([-0.62, 0.62], [1.72, 1.8], [-1.35, 0.95], body); p.box([-0.5, 0.5], [0.95, 1.5], [0.86, 0.89], 0x9fc0cc);
-    for (const x of [-0.55, 0.55]) for (const z of [-1.25, 0.8]) p.rod([x, 0.7, z], [x, 1.75, z], 0.025, 0x33383a, 4);
-    for (const [x, z] of [[-0.5, -0.85], [0.5, -0.85], [0, 0.95]]) p.add(new THREE.CylinderGeometry(0.27, 0.27, 0.1, 12).rotateZ(Math.PI / 2).translate(x, 0.27, z), 0x1b1b1d);
+
+    // 1. Chassis floorboard, front step & battery boxes
+    p.box([-0.54, 0.54], [0.24, 0.30], [-1.18, 0.68], 0x2a2e30); // dark checkered floor
+    p.box([-0.46, 0.46], [0.30, 0.72], [0.02, 0.48], body);      // driver seat battery box
+    p.box([-0.52, 0.52], [0.30, 0.72], [-1.24, -0.76], body);    // rear passenger seat box
+    p.box([-0.48, 0.48], [0.58, 0.78], [0.68, 1.12], body);      // front nose fairing lower
+    p.box([-0.44, 0.44], [0.78, 0.94], [0.84, 1.10], bodyDark);  // upper cowl
+
+    // 2. Terracotta-tan cushioned seats & backrests (driver + rear-facing + rear bench)
+    p.box([-0.47, 0.47], [0.72, 0.82], [0.02, 0.50], seat);      // driver bench
+    p.box([-0.44, 0.44], [0.88, 1.16], [0.00, 0.08], seatDark);  // driver backrest
+    p.box([-0.46, 0.46], [0.72, 0.80], [-0.26, 0.02], seat);     // rear-facing mini bench
+    p.box([-0.50, 0.50], [0.72, 0.83], [-1.20, -0.74], seat);    // rear passenger bench
+    p.box([-0.48, 0.48], [0.83, 1.24], [-1.26, -1.16], seatDark);// rear backrest
+
+    // 3. Curved front A-pillar arch, tilted windshield & wiper
+    const arch: [number, number][] = [[1.10, 0.88], [1.02, 1.20], [0.84, 1.50], [0.56, 1.72], [0.22, 1.82]];
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < arch.length - 1; k++) {
+        const [z0, y0] = arch[k], [z1, y1] = arch[k + 1];
+        p.rod([s * 0.48, y0, z0], [s * 0.48, y1, z1], 0.036, body, 6);
+      }
+      // Vertical chrome grab-post & round side mirror near front
+      p.rod([s * 0.55, 0.34, 0.72], [s * 0.55, 1.62, 0.72], 0.02, chrome, 6);
+      p.ball(s * 0.55, 1.66, 0.72, 0.035, chrome);
+      p.box([s * 0.57 - 0.02, s * 0.57 + 0.02], [1.34, 1.48], [0.68, 0.74], 0x202426);
+    }
+    // Tilted windshield panes + black wiper
+    for (let k = 0; k < 3; k++) {
+      const [z0, y0] = arch[k], [z1, y1] = arch[k + 1];
+      p.quad([-0.45, y0, z0], [0.45, y0, z0], [0.45, y1, z1], [-0.45, y1, z1], glass);
+      p.quad([0.45, y0, z0], [-0.45, y0, z0], [-0.45, y1, z1], [0.45, y1, z1], glass);
+    }
+    p.rod([0, 1.56, 0.76], [0.18, 1.12, 1.05], 0.014, 0x121416, 4); // windshield wiper
+    p.rod([-0.48, 1.82, 0.22], [0.48, 1.82, 0.22], 0.032, body, 6); // top windshield header
+
+    // 4. Center vertical-bar partition frame behind driver + chrome side armrests
+    for (let k = -3; k <= 3; k++) p.rod([k * 0.14, 1.14, 0.04], [k * 0.14, 1.78, 0.04], 0.018, body, 5);
+    p.box([-0.50, 0.50], [1.14, 1.20], [0.01, 0.07], body);
+    for (const s of [-1, 1]) {
+      p.rod([s * 0.52, 0.70, 0.04], [s * 0.52, 1.80, 0.04], 0.026, body, 6);
+      // Curved chrome armrests beside middle seat
+      p.rod([s * 0.54, 1.04, 0.04], [s * 0.54, 1.04, 0.42], 0.018, chrome, 5);
+      p.rod([s * 0.54, 1.04, 0.42], [s * 0.54, 0.88, 0.42], 0.018, chrome, 5);
+      p.rod([s * 0.54, 0.88, 0.42], [s * 0.54, 0.88, 0.04], 0.018, chrome, 5);
+      p.rod([s * 0.54, 1.04, 0.04], [s * 0.54, 1.04, -0.30], 0.018, chrome, 5);
+      p.rod([s * 0.54, 1.04, -0.30], [s * 0.54, 0.88, -0.30], 0.018, chrome, 5);
+      p.rod([s * 0.54, 0.88, -0.30], [s * 0.54, 0.88, 0.04], 0.018, chrome, 5);
+    }
+
+    // 5. Matte black rexine/canvas soft-top roof, rear enclosure & rear window
+    p.box([-0.57, 0.57], [1.78, 1.86], [-1.32, 0.24], canopy);
+    p.box([-0.58, 0.58], [1.74, 1.78], [-1.33, 0.25], trim); // pale piping trim along canopy edge
+    // Rear black canvas enclosure + side curtains
+    p.box([-0.57, 0.57], [0.76, 1.78], [-1.32, -1.25], canopy);
+    p.box([-0.26, 0.26], [1.28, 1.56], [-1.33, -1.24], glass); // rear window
+    for (const s of [-1, 1]) {
+      const sx0 = s < 0 ? -0.57 : 0.51, sx1 = s < 0 ? -0.51 : 0.57;
+      p.box([sx0, sx1], [0.76, 1.78], [-1.30, -0.82], canopy); // rear side curtains
+      p.box([sx0, sx1], [0.74, 0.78], [-1.31, -0.80], trim);
+      // Curved rear wheel fenders (painted green/body)
+      p.box([sx0, sx1], [0.56, 0.76], [-1.22, -0.52], body);
+    }
+
+    // 6. Chrome tubular front bumper guard, side footsteps & rear wheel guards
+    p.rod([-0.54, 0.62, 1.24], [0.54, 0.62, 1.24], 0.022, chrome, 6);
+    p.rod([-0.54, 0.78, 1.22], [0.54, 0.78, 1.22], 0.020, chrome, 6);
+    for (const x of [-0.46, -0.18, 0.18, 0.46]) p.rod([x, 0.58, 1.23], [x, 0.96, 1.18], 0.016, chrome, 5);
+    for (const s of [-1, 1]) {
+      p.rod([s * 0.54, 0.62, 1.24], [s * 0.56, 0.62, 0.72], 0.020, chrome, 5);
+      p.rod([s * 0.56, 0.26, 0.56], [s * 0.56, 0.26, -0.42], 0.028, chrome, 6); // side step rail
+      p.rod([s * 0.59, 0.48, -1.26], [s * 0.59, 0.48, -0.46], 0.018, chrome, 5); // rear wheel chrome guard
+      p.rod([s * 0.59, 0.66, -1.10], [s * 0.59, 0.66, -0.58], 0.016, chrome, 5);
+    }
+    p.rod([-0.58, 0.48, -1.30], [0.58, 0.48, -1.30], 0.022, chrome, 6); // rear chrome bumper
+
+    // 7. Front fork, chrome fender, handlebar, headlight & 3 realistic wheels (rubber tire + silver dish rim)
+    p.rod([-0.10, 0.28, 1.05], [-0.08, 0.92, 0.78], 0.026, 0x222528, 6);
+    p.rod([0.10, 0.28, 1.05], [0.08, 0.92, 0.78], 0.026, 0x222528, 6);
+    p.box([-0.12, 0.12], [0.58, 0.64], [0.84, 1.24], chrome); // front chrome mudguard
+    p.rod([-0.34, 0.96, 0.68], [0.34, 0.96, 0.68], 0.02, chrome, 6); // handlebar
+    for (const s of [-1, 1]) p.rod([s * 0.24, 0.96, 0.68], [s * 0.36, 0.96, 0.68], 0.028, 0x16181a, 6); // grips
+    p.drum(0, 1.02, 0.09, 0.09, [0.80, 0.94], 0xfff4c8, 10); // round headlight
+    for (const s of [-1, 1]) p.ball(s * 0.22, 0.84, 1.04, 0.045, 0xf07818); // orange turn indicators
+    // Wheels: 1 front + 2 rear with silver steel rims
+    for (const [x, z] of [[-0.53, -0.82], [0.53, -0.82], [0, 1.05]] as [number, number][]) {
+      p.add(new THREE.CylinderGeometry(0.28, 0.28, 0.13, 16).rotateZ(Math.PI / 2).translate(x, 0.28, z), tire);
+      p.add(new THREE.CylinderGeometry(0.17, 0.17, 0.145, 12).rotateZ(Math.PI / 2).translate(x, 0.28, z), rim);
+      p.add(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 8).rotateZ(Math.PI / 2).translate(x, 0.28, z), 0x2c3034);
+    }
   });
 
-  { // Memorial wall at the first gate: red brick, stepped shoulders, low white railing
+  { // "অবদান চিহ্ন" (Obodan Chinho) memorial by First Gate: circular brick-clad terrace with front steps, white coping & white marble PSTU stele
     const { at, radius, a } = MEMORIAL;
-    p.at(at[0], at[1], a);
-    p.box([-1.9, 1.9], [0, 0.9], [-0.6, -0.2], 0x8e2f27); p.box([-1.2, 1.2], [0.9, 1.7], [-0.6, -0.2], 0x8e2f27);
-    for (const s of [-1, 1]) p.quad([s * 1.2, 0.9, -0.2], [s * 1.9, 0.9, -0.2], [s * 1.2, 1.7, -0.2], [s * 1.2, 1.7, -0.2], 0x8e2f27);
-    p.box([-0.65, 0.65], [0.85, 1.45], [-0.2, -0.16], WHITE); p.box([-0.55, 0.55], [0.92, 1.38], [-0.16, -0.15], 0x39423f);
-    for (let k = 0; k <= 26; k++) {
-      const t = (k / 26) * Math.PI * 2, x = Math.cos(t) * radius, z = Math.sin(t) * radius;
-      p.box([x - 0.035, x + 0.035], [0, 0.8], [z - 0.035, z + 0.035], 0xf6f5ef);
-      const u = ((k + 1) / 26) * Math.PI * 2;
-      if (k < 26) for (const y of [0.35, 0.75]) p.rod([x, y, z], [Math.cos(u) * radius, y, Math.sin(u) * radius], 0.03, y > 0.5 ? 0xb8483a : 0xf6f5ef, 4);
-    }
+    const obodan = new THREE.Group();
+    obodan.position.set(at[0], 0, at[1]);
+    obodan.rotation.y = a; // +z faces University Road / First Gate
+
+    // Diagonal orange-terracotta brick tile texture matching Photo 1
+    const tileTex = canvasTexture(256, 256, (g) => {
+      g.fillStyle = '#e8dfd4'; g.fillRect(0, 0, 256, 256); // white mortar lines
+      const tones = ['#b9572a', '#c46030', '#ae4e24', '#bd5a2c'];
+      g.save(); g.translate(128, 128); g.rotate(-0.35); g.translate(-220, -220);
+      for (let row = 0; row < 18; row++) {
+        for (let col = 0; col < 10; col++) {
+          g.fillStyle = tones[(row * 3 + col * 5) % 4];
+          g.fillRect(col * 46 + (row % 2 ? 23 : 0) + 2, row * 24 + 2, 42, 20);
+        }
+      }
+      g.restore();
+    });
+    tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
+    tileTex.repeat.set(6, 1.4);
+    const brickMat = new THREE.MeshLambertMaterial({ map: tileTex });
+    const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf0eee8 });
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.3, metalness: 0.05 });
+
+    // 1. Curved lower front brick step + circular brick-clad raised platform (y = 0..0.92 m)
+    const lowerStep = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius + 0.45, radius + 0.48, 0.28, 32, 1, false, -1.25, 2.5).translate(0, 0.14, 0),
+      brickMat,
+    );
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius + 0.04, 0.92, 32).translate(0, 0.46, 0), brickMat);
+    const terraceTop = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.12, radius - 0.12, 0.05, 28).translate(0, 0.93, 0), new THREE.MeshLambertMaterial({ color: 0xd8d2c6 }));
+    obodan.add(lowerStep, drum, terraceTop);
+
+    // Curved white marble coping ring around the rim, leaving an opening in front (+z) for the central steps
+    const copingArc = (startAngle: number, sweep: number) => {
+      const segs = 24, rIn = radius - 0.18, rOut = radius + 0.08;
+      const shape = new THREE.Shape();
+      for (let i = 0; i <= segs; i++) {
+        const ang = startAngle + (sweep * i) / segs;
+        const x = Math.sin(ang) * rOut, y = Math.cos(ang) * rOut;
+        if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
+      }
+      for (let i = segs; i >= 0; i--) {
+        const ang = startAngle + (sweep * i) / segs;
+        shape.lineTo(Math.sin(ang) * rIn, Math.cos(ang) * rIn);
+      }
+      shape.closePath();
+      const g = new THREE.ExtrudeGeometry(shape, { depth: 0.14, bevelEnabled: false });
+      g.rotateX(-Math.PI / 2);
+      g.translate(0, 0.92, 0);
+      return new THREE.Mesh(g, whiteMat);
+    };
+    obodan.add(copingArc(0.36, Math.PI * 2 - 0.72));
+
+    // Central front brick steps rising into the terrace
+    const stepBox = (w: number, h: number, d: number, y: number, z: number) =>
+      new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(0, y, z), brickMat);
+    obodan.add(
+      stepBox(1.75, 0.30, 0.42, 0.43, radius - 0.06),
+      stepBox(1.75, 0.30, 0.42, 0.73, radius - 0.42),
+    );
+
+    // Small white plaque on the left front curve of the brick retaining wall
+    const smallPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.38, 0.04), whiteMat);
+    smallPlaque.position.set(-1.35, 0.56, radius - 0.34);
+    smallPlaque.rotation.y = -0.52;
+    obodan.add(smallPlaque);
+
+    // 2. White marble monument base with sloped front "PSTU" apron (ExtrudeGeometry)
+    const baseShape = new THREE.Shape();
+    baseShape.moveTo(-0.55, 0);
+    baseShape.lineTo(0.85, 0);
+    baseShape.lineTo(0.45, 0.56);
+    baseShape.lineTo(-0.55, 0.56);
+    baseShape.closePath();
+    const baseGeo = new THREE.ExtrudeGeometry(baseShape, { depth: 2.24, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 });
+    baseGeo.rotateY(-Math.PI / 2);
+    baseGeo.translate(1.12, 0.94, 0);
+    obodan.add(new THREE.Mesh(baseGeo, marbleMat));
+
+    // "PSTU" raised bronze-dark lettering painted onto the sloped marble apron
+    const pstuTex = canvasTexture(512, 160, (g) => {
+      g.fillStyle = '#f2f0ea'; g.fillRect(0, 0, 512, 160);
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#4a3d28'; g.font = '900 116px "Arial Black", Arial, sans-serif';
+      g.fillText('P S T U', 256, 86);
+    });
+    const apronPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.16, 0.62), new THREE.MeshLambertMaterial({ map: pstuTex }));
+    apronPlane.position.set(0, 1.24, 0.70);
+    apronPlane.rotation.x = -0.62;
+    obodan.add(apronPlane);
+
+    // Horizontal black granite band + upper white marble stele tablet
+    obodan.add(new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.14, 0.58).translate(0, 1.56, 0.12), new THREE.MeshLambertMaterial({ color: 0x16181c })));
+    obodan.add(new THREE.Mesh(new THREE.BoxGeometry(2.22, 1.26, 0.50).translate(0, 2.26, 0.06), marbleMat));
+
+    // Upper marble tablet front face: "অবদান চিহ্ন" (red) + "পটুয়াখালী বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়" (teal) + two framed plaques flanking the PSTU logo
+    const steleTex = canvasTexture(1024, 580, (g) => {
+      g.fillStyle = '#f3f1eb'; g.fillRect(0, 0, 1024, 580);
+      g.strokeStyle = '#d4d0c4'; g.lineWidth = 8; g.strokeRect(10, 10, 1004, 560);
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#9c2420'; g.font = '700 62px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('অবদান চিহ্ন', 512, 84);
+      g.fillStyle = '#265c58'; g.font = '700 50px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('পটুয়াখালী বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়', 512, 166);
+      // Left & right framed heritage plaques
+      for (const [px, title] of [[48, 'পটুয়াখালী কৃষি কলেজ'], [646, 'প্রতিষ্ঠা ও অবদান']] as const) {
+        g.fillStyle = '#faf9f5'; g.fillRect(px, 224, 330, 290);
+        g.strokeStyle = '#2d3236'; g.lineWidth = 5; g.strokeRect(px, 224, 330, 290);
+        g.fillStyle = '#24292e'; g.font = '700 28px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+        g.fillText(title, px + 165, 272);
+        g.fillStyle = '#6c7278';
+        for (let row = 0; row < 5; row++) g.fillRect(px + 34, 316 + row * 34, 262 - (row % 2) * 32, 10);
+      }
+    });
+    const steleFace = new THREE.Mesh(new THREE.PlaneGeometry(2.16, 1.22).translate(0, 2.26, 0.32), new THREE.MeshLambertMaterial({ map: steleTex }));
+    // Real crisp PSTU PNG logo centered between the two plaques on the upper stele
+    const steleLogo = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.50).translate(0, 2.04, 0.332),
+      new THREE.MeshLambertMaterial({ map: pstuLogoTexture(), transparent: true, alphaTest: 0.08 }),
+    );
+    obodan.add(steleFace, steleLogo);
+
+    group.add(obodan);
   }
   { // Oval flower bed in the garden of Sher e Bangla Hall
     const { at, rx, rz } = FLOWER_BED;

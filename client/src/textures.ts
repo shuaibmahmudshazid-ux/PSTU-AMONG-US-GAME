@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import pstuLogoUrl from './assets/pstu-logo.png';
 
 export function canvasTexture(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');
@@ -38,4 +39,13 @@ export const brickTexture = () => {
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return (brick = t);
+};
+
+let pstuLogo: THREE.Texture | undefined;
+export const pstuLogoTexture = () => {
+  if (pstuLogo) return pstuLogo;
+  const t = new THREE.TextureLoader().load(pstuLogoUrl);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return (pstuLogo = t);
 };

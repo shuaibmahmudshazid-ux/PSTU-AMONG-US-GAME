@@ -8,9 +8,15 @@ export const GATE = {
   pillar: { x0: 4.9, x1: 5.9, depth: 1.5, height: 8.3 },
   pier: { x0: 7.1, x1: 7.7, depth: 0.7, height: 3.5 },
   beam: { x0: -6.8, x1: 7.2, z0: -1.2, z1: 1.5, y0: 6.1, y1: 6.8 },
-  wall: { depth: 0.35, height: 3.1, left: -16, right: 16 },
+  wall: { depth: 0.35, height: 2.05 },
   leafHeight: 3.2,
 };
+
+/** Decorative wing walls on both sides of Main Gate, in world meters (Apr 2025 Street View). */
+export const MAIN_GATE_WINGS: { side: 'west' | 'east'; end: Pt; panels: number }[] = [
+  { side: 'west', end: [-247.8, 207.2], panels: 6 },
+  { side: 'east', end: [-197.8, 234.8], panels: 6 },
+];
 
 /** Gate leaves, all standing open towards the campus. x = hinge. */
 export const LEAVES = [
@@ -47,10 +53,14 @@ export function mainGateObstacles(map: GameMap): { ring: Pt[]; height: number }[
     ring: ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as Pt[]).map(([x, z]) => gateToWorld(pose, x, z)),
   });
   const { block, booth, pillar, pier, wall } = GATE;
+  const wing = (a: Pt, b: Pt) => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const nx = ((b[1] - a[1]) / len) * (wall.depth / 2), nz = (-(b[0] - a[0]) / len) * (wall.depth / 2);
+    return { height: wall.height, ring: [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]] as Pt[] };
+  };
   return [
     ...[block, booth, pillar, pier].map((b) => box(b.x0, b.x1, -b.depth / 2, b.depth / 2, b.height)),
-    box(wall.left, block.x0, -wall.depth / 2, wall.depth / 2, wall.height),
-    box(pier.x1, wall.right, -wall.depth / 2, wall.depth / 2, wall.height),
+    ...MAIN_GATE_WINGS.map((w) => wing(gateToWorld(pose, w.side === 'west' ? block.x0 : pier.x1, 0), w.end)),
     ...LEAVES.map((l) => box(l.x - 0.04, l.x + 0.04, -l.length, 0, 0)), // height 0: see-through for the camera
   ];
 }

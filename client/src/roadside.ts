@@ -3,6 +3,7 @@ import type { Pt } from '../../shared/map.ts';
 import {
   BOLLARDS, BUST, FENCES, FLOWER_RING, FOUNTAIN, MAILBOX, PLANTERS, PLAQUE, POLES, STATUE,
 } from '../../shared/roadside.ts';
+import { canvasTexture } from './textures.ts';
 
 const BRICK = 0x9c4a35, STEEL = 0xaeb4b5, CONCRETE = 0xa7a39a, WHITE = 0xece9e0;
 
@@ -37,7 +38,7 @@ export function createRoadside(): THREE.Group {
 
   // Boundary walls
   for (const { line, height, style } of FENCES) {
-    const [face, pier, cap] = style === 'grey' ? [0xc4c2bb, 0xd2d0c8, 0xb3b0a8] : [BRICK, WHITE, WHITE];
+    const [face, pier, cap] = style === 'grey' ? [0xdedcd4, 0xe7e5de, 0x8c8b86] : [BRICK, WHITE, WHITE];
     line.slice(1).forEach((b, i) => {
       const a = line[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), angle = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
       const at = (t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -93,20 +94,148 @@ export function createRoadside(): THREE.Group {
     drum([-221.5, 106.5], 0.05, 0.04, 0, 7.5, STEEL, 6);
     for (const p of [[-213.8, 103], [-213.8, 107], [-213.8, 111], [-213.8, 115], [-216.5, 98.6], [-219, 101], [-222, 103], [-225, 106]] as Pt[]) pot(p);
   }
-  { // Freedom sculpture on its black plinth: a leaning figure with a raised arm and a flag
-    const [x, z] = STATUE, metal = 0xb5c0be;
-    box(STATUE, 3.2, 0, 0.35, 3.2, BRICK); box(STATUE, 2.6, 0.35, 1.25, 1.8, 0x1b1c1f);
-    const rod = (a: number[], b: number[], r0: number, r1: number) => {
-      const p = new THREE.Vector3(...a as [number, number, number]), q = new THREE.Vector3(...b as [number, number, number]);
-      const dir = q.clone().sub(p), g = new THREE.CylinderGeometry(r1, r0, dir.length(), 7);
-      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
-      paint(g.translate(x + (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z + (a[2] + b[2]) / 2), metal);
-    };
-    rod([-0.7, 1.25, 0], [0, 2.8, 0], 0.16, 0.22); rod([0.6, 1.25, 0.2], [0, 2.8, 0], 0.16, 0.22);
-    rod([0, 2.7, 0], [0.25, 4, 0], 0.26, 0.34); ball(x + 0.35, 4.4, z, 0.24, metal);
-    rod([0.25, 3.9, 0], [1.25, 4.9, 0.1], 0.12, 0.08); rod([0.2, 3.85, 0], [-0.9, 3.4, 0.2], 0.12, 0.08);
-    paint(new THREE.BoxGeometry(1.5, 0.7, 0.06).applyMatrix4(m.makeRotationZ(0.3).setPosition(x - 1.1, 3.7, z + 0.2)), metal);
-    flowers(x - 4.6, x + 4.6, z + 4.6, z + 5.2, 12);
+  { // "মুক্ত বাংলা" (Mukto Bangla) Freedom Fighter monument: mirror-polished stainless steel with slung rifle, headband, triangular pennant & black granite plinth
+    const [x, z] = STATUE;
+    const monument = new THREE.Group();
+    monument.position.set(x, 0, z);
+    monument.rotation.y = Math.PI * 0.46; // iconic side-profile visible from University Road
+
+    // Lightweight equirectangular sky/horizon/tree reflection map so the stainless steel gleams like real chrome
+    const envMap = canvasTexture(256, 128, (g) => {
+      const grad = g.createLinearGradient(0, 0, 0, 128);
+      grad.addColorStop(0.0, '#6ba6dc');
+      grad.addColorStop(0.38, '#d4e4f2');
+      grad.addColorStop(0.50, '#f5d7a8'); // warm golden horizon reflection
+      grad.addColorStop(0.58, '#283628'); // dark campus trees
+      grad.addColorStop(1.0, '#161b18');
+      g.fillStyle = grad; g.fillRect(0, 0, 256, 128);
+      g.fillStyle = '#fff5dc'; g.beginPath(); g.arc(185, 50, 14, 0, Math.PI * 2); g.fill();
+    });
+    envMap.mapping = THREE.EquirectangularReflectionMapping;
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, metalness: 0.92, roughness: 0.14, envMap, envMapIntensity: 1.35 });
+    const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x8b9298, metalness: 0.88, roughness: 0.22, envMap, envMapIntensity: 1.1 });
+
+    // 1. Two-tier stepped terracotta red-brick platform
+    const brickMat = new THREE.MeshLambertMaterial({ color: 0x9c4a35 });
+    monument.add(
+      new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.24, 2.5).translate(0, 0.12, 0), brickMat),
+      new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.24, 2.0).translate(0, 0.36, 0), brickMat),
+    );
+
+    // 2. Polished black granite trapezoidal plinth with diagonal back slope + subtle tile grid
+    const plinthShape = new THREE.Shape();
+    plinthShape.moveTo(-1.52, 0);
+    plinthShape.lineTo(1.16, 0);
+    plinthShape.lineTo(1.06, 1.22);
+    plinthShape.lineTo(-0.56, 1.22);
+    plinthShape.closePath();
+    const plinthGeo = new THREE.ExtrudeGeometry(plinthShape, { depth: 1.06, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 });
+    plinthGeo.translate(0, 0.48, -0.53);
+    const graniteMat = new THREE.MeshStandardMaterial({ color: 0x15171b, metalness: 0.35, roughness: 0.22, envMap, envMapIntensity: 0.55 });
+    monument.add(new THREE.Mesh(plinthGeo, graniteMat));
+
+    // White marble plaques reading "মুক্ত বাংলা" on BOTH vertical sides AND on the sloped back face
+    const plaqueTex = canvasTexture(256, 128, (g) => {
+      g.fillStyle = '#f2f0e8'; g.fillRect(0, 0, 256, 128);
+      g.strokeStyle = '#303236'; g.lineWidth = 4; g.strokeRect(4, 4, 248, 120);
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#181a1e';
+      g.font = '700 44px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('মুক্ত বাংলা', 128, 52);
+      g.fillStyle = '#4c5056'; g.font = '600 18px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('পবিপ্রবি · দুমকি', 128, 96);
+    });
+    const plaqueMat = new THREE.MeshLambertMaterial({ map: plaqueTex });
+    for (const s of [-1, 1]) {
+      const pq = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.34), plaqueMat);
+      pq.position.set(0.24, 1.38, s * 0.56);
+      if (s < 0) pq.rotation.y = Math.PI;
+      monument.add(pq);
+    }
+    const slopePlaque = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.42), plaqueMat);
+    slopePlaque.position.set(-1.14, 0.96, 0);
+    slopePlaque.rotation.set(0, -Math.PI / 2, 0);
+    slopePlaque.rotateX(-0.67);
+    monument.add(slopePlaque);
+
+    // 3. Sculpted mirror-steel Freedom Fighter body (thick beveled faceted volumes matching close-up photo)
+    const fig = new THREE.Shape();
+    fig.moveTo(-0.88, 0.0);                          // trailing left foot on sloped pedestal edge
+    fig.lineTo(-0.62, 0.0);
+    fig.quadraticCurveTo(-0.56, 0.24, -0.34, 0.62);  // trailing calf & shin
+    fig.quadraticCurveTo(-0.14, 1.02, -0.02, 1.46);  // trailing thigh to crotch
+    fig.quadraticCurveTo(0.18, 1.04, 0.26, 0.48);    // leading inner leg
+    fig.quadraticCurveTo(0.32, 0.14, 0.52, 0.0);     // leading foot front
+    fig.lineTo(0.20, 0.0);
+    fig.quadraticCurveTo(0.16, 0.46, 0.14, 1.12);    // leading outer shin/thigh
+    fig.quadraticCurveTo(0.24, 1.56, 0.22, 1.98);    // rounded sculpted front hip
+    fig.quadraticCurveTo(0.12, 2.34, 0.08, 2.74);    // slender waist up to chest
+    // Bent-then-outstretched forward arm (sweeping down-forward to elbow, then forward-upward to hand)
+    fig.quadraticCurveTo(0.36, 2.66, 0.58, 2.58);    // underside of upper arm to elbow
+    fig.quadraticCurveTo(0.92, 2.58, 1.24, 2.76);    // underside of forearm to wrist
+    fig.quadraticCurveTo(1.36, 2.86, 1.38, 3.00);    // cupped hand holding pole
+    fig.quadraticCurveTo(1.26, 3.00, 1.18, 2.88);    // thumb / top of hand
+    fig.quadraticCurveTo(0.88, 2.84, 0.56, 2.82);    // top of forearm back to elbow
+    fig.quadraticCurveTo(0.34, 3.02, 0.04, 3.18);    // top of upper arm / muscular shoulder
+    // Uplifted head gazing at flag
+    fig.quadraticCurveTo(-0.04, 3.44, -0.08, 3.68);  // chin & face tilted up
+    fig.quadraticCurveTo(-0.18, 3.84, -0.32, 3.74);  // crown of head
+    fig.quadraticCurveTo(-0.42, 3.56, -0.34, 3.30);  // back of head / neck
+    fig.quadraticCurveTo(-0.42, 2.90, -0.32, 2.36);  // arched back
+    fig.quadraticCurveTo(-0.18, 1.94, -0.26, 1.48);  // rear hip
+    fig.quadraticCurveTo(-0.48, 0.94, -0.74, 0.44);  // trailing outer leg
+    fig.quadraticCurveTo(-0.92, 0.18, -0.88, 0.0);
+    fig.closePath();
+
+    const figGeo = new THREE.ExtrudeGeometry(fig, { depth: 0.34, bevelEnabled: true, bevelThickness: 0.10, bevelSize: 0.07, bevelSegments: 3 });
+    figGeo.translate(0, 1.70, -0.17);
+    const figMesh = new THREE.Mesh(figGeo, chromeMat);
+    figMesh.castShadow = figMesh.receiveShadow = true;
+    monument.add(figMesh);
+
+    // 4. Sculpted fluttering headband / gamcha tail (মাথার ফিতা) streaming back behind the head
+    const band = new THREE.Shape();
+    band.moveTo(0, 0); band.lineTo(-0.32, -0.44); band.lineTo(-0.40, -0.40); band.lineTo(-0.08, 0.04); band.closePath();
+    const bandMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(band, { depth: 0.06, bevelEnabled: false }).translate(-0.34, 5.26, -0.03), darkSteelMat);
+    monument.add(bandMesh);
+
+    // 5. Slung rifle on the Freedom Fighter's back (barrel rising behind head, shoulder stock & trigger frame behind back)
+    const rifleGroup = new THREE.Group();
+    rifleGroup.position.set(-0.38, 4.35, -0.04);
+    rifleGroup.rotation.z = 0.08;
+    rifleGroup.add(
+      new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.030, 1.65, 8).translate(0.10, 0.48, 0), darkSteelMat), // rifle barrel
+      new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.14).translate(-0.04, 0.16, 0), darkSteelMat),          // receiver & butt stock
+      new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.10, 0.10).translate(-0.14, -0.08, 0), darkSteelMat),         // angled rifle stock protrusion
+      new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.06).translate(-0.14, -0.46, 0), darkSteelMat),         // sling strap down back
+    );
+    monument.add(rifleGroup);
+
+    // 6. Tilted metallic flagpole gripped in raised hand + triangular pennant flag with Bangladesh emblem
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 1.48, 8), darkSteelMat);
+    pole.position.set(1.40, 5.04, 0);
+    pole.rotation.z = -0.34;
+    monument.add(pole);
+
+    const flagTex = canvasTexture(256, 160, (g) => {
+      g.fillStyle = '#d4dae0'; g.fillRect(0, 0, 256, 160);
+      g.strokeStyle = '#3a424a'; g.lineWidth = 6;
+      g.beginPath(); g.arc(146, 80, 32, 0, Math.PI * 2); g.stroke();
+      // Simplified Bangladesh silhouette inside the circle
+      g.fillStyle = '#2c343c';
+      g.beginPath(); g.moveTo(140, 56); g.lineTo(156, 62); g.lineTo(160, 82); g.lineTo(152, 102); g.lineTo(138, 94); g.lineTo(134, 74); g.closePath(); g.fill();
+    });
+    const flagShape = new THREE.Shape();
+    flagShape.moveTo(0, 0);
+    flagShape.lineTo(-0.88, 0.54);
+    flagShape.lineTo(-0.12, 0.48);
+    flagShape.closePath();
+    const flagGeo = new THREE.ExtrudeGeometry(flagShape, { depth: 0.035, bevelEnabled: false });
+    flagGeo.translate(1.56, 5.14, -0.0175);
+    const flagMat = new THREE.MeshStandardMaterial({ map: flagTex, color: 0xe6ecf0, metalness: 0.55, roughness: 0.25, envMap });
+    monument.add(new THREE.Mesh(flagGeo, flagMat));
+
+    group.add(monument);
+    flowers(x - 4.6, x + 4.6, z + 4.6, z + 5.2, 16);
   }
 
   // Hedges around the mosque lawn

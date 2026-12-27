@@ -24,8 +24,8 @@ export function createBridge(): THREE.Mesh {
     stops.slice(1).forEach((b, i) => rod(stops[i], v, deckAt(stops[i]) - 0.17, b, v, deckAt(b) - 0.17, 0.09, DARK));
   }
 
-  // Painted piles in pairs, with crossed braces between them.
-  const pile = (u: number, v: number) => { const h = deckAt(u) - 0.07; box([u - 0.13, u + 0.13], [v - 0.13, v + 0.13], [-0.6, h * 0.45], RED); box([u - 0.13, u + 0.13], [v - 0.13, v + 0.13], [h * 0.45, h], BLUE); };
+  // Painted piles in pairs, with crossed braces between them (extending deep into the sunken pond bed).
+  const pile = (u: number, v: number) => { const h = deckAt(u) - 0.07; box([u - 0.13, u + 0.13], [v - 0.13, v + 0.13], [-2.5, h * 0.45], RED); box([u - 0.13, u + 0.13], [v - 0.13, v + 0.13], [h * 0.45, h], BLUE); };
   const brace = (u0: number, v0: number, u1: number, v1: number) => { rod(u0, v0, 0.02, u1, v1, TOP - 0.12, 0.035, DARK); rod(u1, v1, 0.02, u0, v0, TOP - 0.12, 0.035, DARK); };
   let before = 0;
   for (let u = 3.4; u < LENGTH - 2; u += 2.75) {

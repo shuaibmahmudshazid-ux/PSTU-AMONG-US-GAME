@@ -48,6 +48,7 @@ export class MapView {
     small.addEventListener('click', () => this.toggle());
     panel.querySelector('button')!.addEventListener('click', () => this.toggle());
     addEventListener('resize', () => this.open && this.drawBig());
+    visualViewport?.addEventListener('resize', () => this.open && this.drawBig());
     addEventListener('keydown', (e) => e.code === 'Escape' && this.open && this.toggle());
     bigCanvas.addEventListener('click', (e) => {
       const r = bigCanvas.getBoundingClientRect();

@@ -40,7 +40,8 @@ export class Input {
 
     const knob = stickEl.firstElementChild as HTMLElement;
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && this.stick.id < 0) {
+      // On phones, only the bottom-left third spawns the movement stick; the upper two-thirds always rotate the camera.
+      if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && e.clientY >= innerHeight * (2 / 3) && this.stick.id < 0) {
         this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
         stickEl.style.cssText = `display:block;left:${e.clientX}px;top:${e.clientY}px`;
         knob.style.transform = '';

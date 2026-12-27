@@ -1,11 +1,13 @@
 // Pure 2D collision with no rendering code, so the game server can run the same file.
 import { buildingHeight, type GameMap, type Pt } from './map.ts';
 import { mainGateObstacles } from './main-gate.ts';
+import { firstGateObstacles } from './first-gate.ts';
 import { minarObstacles } from './shahid-minar.ts';
 import { roadsideObstacles } from './roadside.ts';
 import { campusObstacles } from './campus-props.ts';
 import { libraryObstacles } from './library.ts';
 import { bridgeObstacles, deckHeight } from './bridge.ts';
+import { cementBridgeObstacles, cementDeckHeight } from './pirtola-bridge.ts';
 import { inRect, type Rect, tableObstacles } from './zones.ts';
 import { taskObstacles } from './tasks.ts';
 import { plantTrees, TRUNK, type Tree } from './trees.ts';
@@ -50,7 +52,7 @@ export class CollisionWorld {
 
   constructor(map: GameMap) {
     this.map = map;
-    this.obstacles = [...mainGateObstacles(map), ...minarObstacles(map), ...roadsideObstacles(), ...campusObstacles(), ...libraryObstacles(), ...taskObstacles(), ...tableObstacles(), ...bridgeObstacles(),
+    this.obstacles = [...mainGateObstacles(map), ...firstGateObstacles(map), ...minarObstacles(map), ...roadsideObstacles(), ...campusObstacles(), ...libraryObstacles(), ...taskObstacles(), ...tableObstacles(), ...bridgeObstacles(), ...cementBridgeObstacles(),
       ...map.houses.map((h) => ({ ring: h.ring, height: h.h + 0.6 }))];
     for (const { ring, height, top = Infinity } of this.obstacles) {
       ring.forEach((a, i) => this.addWall({ a, b: ring[(i + 1) % ring.length], height, top }));
@@ -102,7 +104,7 @@ export class CollisionWorld {
 
   /** Water blocks the player, except where a road or bridge crosses it. */
   inWater(x: number, z: number): boolean {
-    return this.map.water.some((w) => pointInRing(x, z, w.ring)) && !this.onRoad(x, z) && deckHeight(x, z) < 0;
+    return this.map.water.some((w) => pointInRing(x, z, w.ring)) && !this.onRoad(x, z) && deckHeight(x, z) < 0 && cementDeckHeight(x, z) < 0;
   }
 
   insideBuilding(x: number, z: number, y = 0): boolean {
@@ -111,7 +113,7 @@ export class CollisionWorld {
 
   /** Height of the ground, or of the low thing that someone at height y stands on or above. */
   floorAt(x: number, z: number, y: number): number {
-    let floor = Math.max(0, deckHeight(x, z));
+    let floor = Math.max(0, deckHeight(x, z), cementDeckHeight(x, z));
     for (const { ring, top } of this.solids.get(cellOf(x, z)) ?? []) {
       if (top > floor && y >= top - STEP && (pointInRing(x, z, ring)
         || ring.some((a, i) => distToSegment(x, z, a, ring[(i + 1) % ring.length]) < PLAYER_RADIUS - 0.001))) floor = top;

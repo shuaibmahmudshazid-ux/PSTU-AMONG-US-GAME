@@ -73,7 +73,7 @@ export class Lobby {
 
   /** Back to the first page. A press by mistake must not throw anybody out of a running game. */
   private home() {
-    if (this.net.inGame && !confirm(tr('খেলা ছেড়ে প্রথম পাতায় যাবে?', 'Leave the game and go to the first page?'))) return false;
+    if (this.net.inGame && !confirm(tr('খেলা ছেড়ে হোমপেজে যাবে?', 'Leave the game and go to the homepage?'))) return false;
     if (this.solo) { this.solo = false; this.draw(); } else this.net.leave();
     return true;
   }
@@ -138,7 +138,9 @@ export class Lobby {
     $('sound-solo').hidden = !this.solo;
     if (inRoom) $('sound-panel').hidden = true;
     $('leave').hidden = !this.solo && !inRoom;
-    $('leave').title = $('leave').ariaLabel = this.solo ? tr('প্রথম পাতা', 'Home') : tr('রুম ছাড়ো', 'Leave room');
+    const back = this.solo ? tr('হোমপেজ', 'Homepage') : tr('রুম ছাড়ো', 'Leave room');
+    $('leave-text').textContent = back;
+    $('leave').title = $('leave').ariaLabel = back;
     document.body.classList.toggle('inside', inRoom || this.solo);
     document.body.classList.toggle('in-lobby', phase === 'lobby');
     document.body.classList.toggle('in-game', phase === 'playing');

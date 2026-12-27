@@ -1,4 +1,6 @@
 import { BRIDGE_ROAD, onBridge } from '../../shared/bridge.ts';
+import { CEMENT_BRIDGES, CEMENT_BRIDGE_ROADS, onCementBridge } from '../../shared/pirtola-bridge.ts';
+import { distToSegment } from '../../shared/collision.ts';
 import * as THREE from 'three';
 import type { GameMap, Pt } from '../../shared/map.ts';
 import { canvasTexture } from './textures.ts';
@@ -39,13 +41,13 @@ class Layer {
       for (let j = 0; j < 3; j++) this.idx.push(q[j], q[j + 1], r[j], q[j + 1], r[j + 1], r[j]);
     });
     if (closed) return;
-    for (const [x, z] of [line[0], line[n - 1]]) { // round ends also close the corners where roads meet
+    for (const [x, z] of [line[0], line[n - 1]]) {
       const mid = this.point(x, z, c, 1), sides = 20, ring: number[][] = [];
       for (let k = 0; k <= sides; k++) {
         const a = (k / sides) * Math.PI * 2;
         ring.push([inner, outer].map((r, j) => this.point(x + Math.cos(a) * r, z + Math.sin(a) * r, c, 1 - j)));
       }
-      ring.slice(1).forEach((r, k) => { const q = ring[k]; this.idx.push(mid, q[0], r[0], q[0], q[1], r[0], q[1], r[1], r[0]); });
+      ring.slice(1).forEach((r, k) => { const q = ring[k]; this.idx.push(mid, r[0], q[0], q[0], r[0], q[1], q[1], r[0], r[1]); });
     }
   }
 
@@ -74,6 +76,60 @@ class Layer {
   }
 }
 
+/** Road ribbon layer with road-aligned UVs (u = across width 0..1, v = distance along road). */
+class RoadLayer {
+  private pos: number[] = []; private uv: number[] = []; private color: number[] = []; private idx: number[] = [];
+
+  private point(x: number, z: number, u: number, v: number, c: THREE.Color, a: number) {
+    this.pos.push(x, 0.005, z); this.uv.push(u, v); this.color.push(c.r, c.g, c.b, a);
+    return this.pos.length / 3 - 1;
+  }
+
+  strip(line: Pt[], width: number, feather: number, hex: number, vScale: number, uScale = 1) {
+    if (line.length < 2) return;
+    const c = new THREE.Color(hex), inner = width / 2, outer = inner + feather, rows: number[][] = [];
+    const dir = (s: Pt, e: Pt) => new THREE.Vector2(e[0] - s[0], e[1] - s[1]).normalize();
+    let dist = 0;
+    line.forEach((p, i) => {
+      if (i > 0) dist += Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]);
+      const prev = line[i - 1], next = line[i + 1];
+      const d1 = prev ? dir(prev, p) : dir(p, next!), d2 = next ? dir(p, next) : d1;
+      const t = d1.clone().add(d2).normalize(), k = Math.min(1.6, 1 / Math.max(0.25, t.dot(d1)));
+      const v = dist / vScale;
+      const offs: [number, number, number][] = [
+        [-outer, 0, 0], [-inner, 0.04 * uScale, 1], [inner, 0.96 * uScale, 1], [outer, 1 * uScale, 0],
+      ];
+      rows.push(offs.map(([o, u, a]) => this.point(p[0] - t.y * o * k, p[1] + t.x * o * k, u, v, c, a)));
+    });
+    rows.slice(1).forEach((r, i) => {
+      const q = rows[i];
+      for (let j = 0; j < 3; j++) this.idx.push(q[j], q[j + 1], r[j], q[j + 1], r[j + 1], r[j]);
+    });
+    // Round caps at endpoints (CCW in XZ so normals point +Y front-facing, off-center UV so dashes stay crisp)
+    for (const [x, z] of [line[0], line[line.length - 1]]) {
+      const mid = this.point(x, z, 0.22 * uScale, 0.22, c, 1), sides = 16, ring: number[][] = [];
+      for (let k = 0; k <= sides; k++) {
+        const a = (k / sides) * Math.PI * 2;
+        ring.push([inner, outer].map((r, j) => this.point(x + Math.cos(a) * r, z + Math.sin(a) * r, (0.22 + 0.1 * Math.cos(a)) * uScale, 0.22 + 0.1 * Math.sin(a), c, 1 - j)));
+      }
+      ring.slice(1).forEach((r, k) => { const q = ring[k]; this.idx.push(mid, r[0], q[0], q[0], r[0], q[1], q[1], r[0], r[1]); });
+    }
+  }
+
+  mesh(material: THREE.Material, order: number): THREE.Mesh | null {
+    if (!this.idx.length) return null;
+    const g = new THREE.BufferGeometry(), n = this.pos.length / 3;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 4));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setIndex(this.idx);
+    const m = new THREE.Mesh(g, material);
+    m.renderOrder = order; m.receiveShadow = true;
+    return m;
+  }
+}
+
 /** Repeating pale pattern, multiplied with the layer's colour. `size` = meters per tile. */
 function pattern(size: number, strength: number, paint: (g: CanvasRenderingContext2D, rnd: () => number) => void, anisotropy: number) {
   let s = 5;
@@ -90,6 +146,16 @@ function pattern(size: number, strength: number, paint: (g: CanvasRenderingConte
   material.customProgramCacheKey = () => `ground${strength}`;
   return material;
 }
+
+function roadMaterial(paint: (g: CanvasRenderingContext2D, rnd: () => number) => void, anisotropy: number) {
+  let s = 17;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const map = canvasTexture(512, 512, (g) => paint(g, rnd));
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = anisotropy;
+  return new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+}
+
 /** Draws something at a random place, repeated over the edges so that the tile has no seam. */
 const scatter = (g: CanvasRenderingContext2D, rnd: () => number, n: number, draw: (x: number, y: number) => void, reach = 40) => {
   for (let i = 0; i < n; i++) {
@@ -105,46 +171,191 @@ const blotches = (g: CanvasRenderingContext2D, rnd: () => number, n: number, r: 
     g.fillStyle = f; g.fillRect(-r, -r, r * 2, r * 2);
   }, r * 1.5);
 
+/** Insets a clockwise polygon (area > 0) inward safely, clamping every vertex against opposite edges so narrow canals never self-intersect. */
+function safeInset(ring: Pt[], want: number): Pt[] {
+  const cw = oriented(ring, true), n = cw.length;
+  const edgeNormal = (a: Pt, b: Pt): Pt => {
+    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+    return [-dz / l, dx / l]; // inward normal for CW polygon in (x=east, z=south)
+  };
+  return cw.map((p, i) => {
+    const prev = cw[(i - 1 + n) % n], next = cw[(i + 1) % n];
+    const n1 = edgeNormal(prev, p), n2 = edgeNormal(p, next);
+    let nx = n1[0] + n2[0], nz = n1[1] + n2[1];
+    const nl = Math.hypot(nx, nz) || 1;
+    nx /= nl; nz /= nl;
+    const dot = Math.max(0.45, nx * n1[0] + nz * n1[1]);
+    const miter = Math.min(1.35, 1 / dot);
+    // Distance to closest non-adjacent edge bounds how far inward this vertex can safely go.
+    let minOther = Infinity;
+    for (let j = 0; j < n; j++) {
+      if (j === i || (j + 1) % n === i) continue;
+      minOther = Math.min(minOther, distToSegment(p[0], p[1], cw[j], cw[(j + 1) % n]));
+    }
+    const d = Math.min(want * miter, Math.max(0.25, minOther * 0.42));
+    return [p[0] + nx * d, p[1] + nz * d];
+  });
+}
+
+/** Builds 3D sunken pond & canal basins (grassy rim -> wet muddy slope -> deep underwater bed) plus depth-tagged water geometry. */
+function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; water: THREE.Mesh } {
+  const bPos: number[] = [], bCol: number[] = [], bUv: number[] = [], bIdx: number[] = [];
+  const wPos: number[] = [], wDepth: number[] = [], wIdx: number[] = [];
+  const cRim = new THREE.Color(0x7c974f), cSlope = new THREE.Color(0x6d5a3b), cWet = new THREE.Color(0x463d2b), cBed = new THREE.Color(0x16241c);
+  const WATER_Y = -0.58;
+
+  const pushB = (x: number, y: number, z: number, c: THREE.Color) => {
+    bPos.push(x, y, z); bCol.push(c.r, c.g, c.b); bUv.push(x / 6, z / 6);
+    return bPos.length / 3 - 1;
+  };
+  const pushW = (x: number, z: number, depth: number) => {
+    wPos.push(x, WATER_Y, z); wDepth.push(depth);
+    return wPos.length / 3 - 1;
+  };
+
+  for (const w of map.water) {
+    const ring0 = oriented(w.ring, true); // CW rim at y = 0
+    const xs = ring0.map((p) => p[0]), zs = ring0.map((p) => p[1]);
+    const minSpan = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
+    const isNarrow = minSpan < 14 || w.id === 'w367351090';
+    const deepY = isNarrow ? -1.75 : -2.65;
+    const ring1 = safeInset(ring0, isNarrow ? 0.95 : 1.55); // muddy waterline shore at y = -0.72
+    const ring2 = safeInset(ring0, isNarrow ? 2.15 : 4.0);  // deep pond bed edge at y = deepY
+    const n = ring0.length;
+
+    // 1. Sloped 3D pond bank: rim (0) -> mid-bank (-0.36) -> wet shore (-0.72) -> deep bed (deepY)
+    const r0 = ring0.map(([x, z]) => pushB(x, 0, z, cRim));
+    const rMid = ring0.map(([x, z], i) => pushB((x + ring1[i][0]) * 0.5, -0.36, (z + ring1[i][1]) * 0.5, cSlope));
+    const r1 = ring1.map(([x, z]) => pushB(x, -0.72, z, cWet));
+    const r2 = ring2.map(([x, z]) => pushB(x, deepY, z, cBed));
+
+    const band = (top: number[], bot: number[]) => {
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        bIdx.push(top[i], bot[i], top[j], top[j], bot[i], bot[j]);
+      }
+    };
+    band(r0, rMid); band(rMid, r1); band(r1, r2);
+
+    // Deep flat pond bottom (triangulated inner ring2)
+    const bedV = oriented(ring2, false).map(([x, z]) => new THREE.Vector2(x, -z));
+    const bedBase = bPos.length / 3;
+    for (const p of bedV) pushB(p.x, deepY, -p.y, cBed);
+    for (const t of THREE.ShapeUtils.triangulateShape(bedV, [])) bIdx.push(bedBase + t[0], bedBase + t[1], bedBase + t[2]);
+
+    // 2. Water surface at y = -0.42 with smooth shore-to-center depth gradient
+    const wr0 = ring0.map(([x, z]) => pushW(x, z, 0));
+    const wr1 = ring1.map(([x, z]) => pushW(x, z, 0.35));
+    const wr2 = ring2.map(([x, z]) => pushW(x, z, 1.0));
+    const wBand = (a: number[], b: number[]) => {
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        wIdx.push(a[i], b[i], a[j], a[j], b[i], b[j]);
+      }
+    };
+    wBand(wr0, wr1); wBand(wr1, wr2);
+    const wBase = wPos.length / 3;
+    for (const p of bedV) pushW(p.x, -p.y, 1.0);
+    for (const t of THREE.ShapeUtils.triangulateShape(bedV, [])) wIdx.push(wBase + t[0], wBase + t[1], wBase + t[2]);
+  }
+
+  // Earthy textured material for the 3D sunken pond banks & bed
+  let s = 31;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const bankTex = canvasTexture(256, 256, (g) => {
+    g.fillStyle = '#dcd8cf'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1600; i++) {
+      g.fillStyle = rnd() < 0.5 ? '#8e847448' : '#ffffff38';
+      g.fillRect(rnd() * 256, rnd() * 256, 2 + rnd() * 3, 2 + rnd() * 2);
+    }
+  });
+  bankTex.wrapS = bankTex.wrapT = THREE.RepeatWrapping;
+  bankTex.anisotropy = aniso;
+
+  const bGeo = new THREE.BufferGeometry();
+  bGeo.setAttribute('position', new THREE.Float32BufferAttribute(bPos, 3));
+  bGeo.setAttribute('color', new THREE.Float32BufferAttribute(bCol, 3));
+  bGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bUv, 2));
+  bGeo.setIndex(bIdx);
+  bGeo.computeVertexNormals();
+  const basin = new THREE.Mesh(bGeo, new THREE.MeshLambertMaterial({ map: bankTex, vertexColors: true, side: THREE.DoubleSide }));
+  basin.renderOrder = -16;
+  basin.receiveShadow = true;
+
+  const wGeo = new THREE.BufferGeometry();
+  wGeo.setAttribute('position', new THREE.Float32BufferAttribute(wPos, 3));
+  wGeo.setAttribute('aDepth', new THREE.Float32BufferAttribute(wDepth, 1));
+  wGeo.setIndex(wIdx);
+  const water = new THREE.Mesh(wGeo, createWater());
+  water.renderOrder = 1; // renders after opaque bridges/piles/banks so underwater piers & sloped mud show through
+  return { basin, water };
+}
+
 function createWater(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), time: clock, sun: { value: SUN },
-      deep: { value: new THREE.Color(0x2f5b4c) }, low: { value: new THREE.Color(SKY) }, high: { value: new THREE.Color(0x5f9fd0) },
+      shallow: { value: new THREE.Color(0x3a583c) },
+      deep: { value: new THREE.Color(0x133831) },
+      low: { value: new THREE.Color(SKY) },
+      high: { value: new THREE.Color(0x5294c8) },
     },
-    vertexShader: `varying vec3 vW;
+    vertexShader: `attribute float aDepth; varying vec3 vW; varying float vDepth;
       #include <fog_pars_vertex>
-      void main() { vW = (modelMatrix * vec4(position, 1.0)).xyz; vec4 mvPosition = viewMatrix * vec4(vW, 1.0); gl_Position = projectionMatrix * mvPosition;
-      #include <fog_vertex>
+      void main() {
+        vDepth = aDepth;
+        vW = (modelMatrix * vec4(position, 1.0)).xyz;
+        vec4 mvPosition = viewMatrix * vec4(vW, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
       }`,
-    fragmentShader: `uniform float time; uniform vec3 sun, deep, low, high; varying vec3 vW;
+    fragmentShader: `uniform float time; uniform vec3 sun, shallow, deep, low, high; varying vec3 vW; varying float vDepth;
       #include <fog_pars_fragment>
       void main() {
         vec2 p = vW.xz; float t = time;
-        float far = clamp(length(vW - cameraPosition) / 90.0, 0.0, 1.0);
+        float far = clamp(length(vW - cameraPosition) / 95.0, 0.0, 1.0);
         vec2 s = vec2(0.0);
         s += vec2(0.8, 0.6) * cos(dot(p, vec2(0.8, 0.6)) * 2.1 + t * 1.1 + sin(p.y * 0.7));
-        s += vec2(-0.5, 0.86) * cos(dot(p, vec2(-0.5, 0.86)) * 3.3 + t * 1.4 + sin(p.x * 0.9));
-        s += vec2(0.95, -0.3) * cos(dot(p, vec2(0.95, -0.3)) * 6.1 - t * 1.9 + sin(p.y * 1.7)) * 0.7;
-        vec3 n = normalize(vec3(s.x * 0.022 * (1.0 - far * 0.7), 1.0, s.y * 0.022 * (1.0 - far * 0.7)));
+        s += vec2(-0.5, 0.86) * cos(dot(p, vec2(-0.5, 0.86)) * 3.4 + t * 1.45 + sin(p.x * 0.9));
+        s += vec2(0.95, -0.3) * cos(dot(p, vec2(0.95, -0.3)) * 6.3 - t * 1.95 + sin(p.y * 1.7)) * 0.75;
+        vec3 n = normalize(vec3(s.x * 0.024 * (1.0 - far * 0.68), 1.0, s.y * 0.024 * (1.0 - far * 0.68)));
         vec3 v = normalize(cameraPosition - vW), r = reflect(-v, n);
-        float fresnel = 0.06 + 0.8 * pow(1.0 - max(dot(v, n), 0.0), 3.0);
-        // The far bank mirrors as a dark, uneven band of trees just above the horizon.
-        float a = atan(r.x, r.z), trees = 0.13 + 0.035 * sin(a * 23.0) + 0.025 * sin(a * 57.0 + 1.0);
-        vec3 up = mix(vec3(0.07, 0.13, 0.05), mix(low, high, smoothstep(0.0, 0.6, max(r.y, 0.0))), smoothstep(trees - 0.03, trees + 0.05, r.y));
-        vec3 c = mix(deep * (0.92 + 0.1 * sin(p.x * 0.11) * sin(p.y * 0.17)), up, clamp(fresnel, 0.0, 0.8));
-        c += vec3(1.0, 0.9, 0.7) * pow(max(dot(r, sun), 0.0), 220.0) * 0.9;
-        gl_FragColor = vec4(c, 1.0);
+        float fresnel = 0.05 + 0.84 * pow(1.0 - max(dot(v, n), 0.0), 3.0);
+        // The far bank mirrors as a dark, uneven band of campus trees just above the horizon.
+        float a = atan(r.x, r.z), trees = 0.14 + 0.038 * sin(a * 23.0) + 0.025 * sin(a * 57.0 + 1.0);
+        vec3 up = mix(vec3(0.06, 0.14, 0.06), mix(low, high, smoothstep(0.0, 0.6, max(r.y, 0.0))), smoothstep(trees - 0.03, trees + 0.05, r.y));
+        // Depth-driven absorption: translucent muddy-olive near the sloped bank, rich dark emerald-teal in the deep center.
+        float d = smoothstep(0.0, 0.95, vDepth);
+        vec3 base = mix(shallow, deep, d) * (0.9 + 0.1 * sin(p.x * 0.11) * sin(p.y * 0.17));
+        float refl = clamp(fresnel * mix(0.45, 0.88, d), 0.0, 0.86);
+        vec3 c = mix(base, up, refl);
+        c += vec3(1.0, 0.92, 0.72) * pow(max(dot(r, sun), 0.0), 210.0) * (0.55 + 0.45 * d);
+        float alpha = mix(0.46, 0.96, smoothstep(0.0, 0.65, vDepth));
+        gl_FragColor = vec4(c, max(alpha, refl * 0.85));
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
   });
 }
 
-/** Ground, fields, ponds and roads all lie at y = 0, painted in order without depth writes. */
+type RoadType = 'asphalt' | 'concrete' | 'brick' | 'earth';
+function roadTypeOf(r: GameMap['roads'][number]): RoadType {
+  if (r.kind === 'secondary') return 'asphalt'; // Dumki - Bauphal - Dashmina - Galachipa Highway
+  if (r.id === 'w367207567' || r.surface === 'sett' || r.surface === 'paving_stones') return 'brick'; // Keramat Ali Hall Rd (HBB), Taltola Rd, Paris Rd
+  if (r.surface === 'grass' || r.surface === 'mud' || r.surface === 'fine_gravel' || r.surface === 'wood') return 'earth';
+  if (r.kind === 'path' && !r.surface) return 'earth';
+  return 'concrete'; // Campus main CC/RCC roads, Pirtola Bazar road, footpaths
+}
+
+/** Ground, fields, 3D sunken ponds and textured roads. */
 export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
   const { minX, maxX, minZ, maxZ } = map.bounds, m = 500, aniso = Math.min(8, maxAnisotropy);
-  const [grass, dirt, tiles, bank, water, shoulder, roads, contact] = Array.from({ length: 8 }, () => new Layer());
+  const [grass, dirt, tiles, bank, shoulder, contact] = Array.from({ length: 6 }, () => new Layer());
+  const roadLayers: Record<RoadType, RoadLayer> = {
+    asphalt: new RoadLayer(), concrete: new RoadLayer(), brick: new RoadLayer(), earth: new RoadLayer(),
+  };
+
   grass.fill([[minX - m, minZ - m], [maxX + m, minZ - m], [maxX + m, maxZ + m], [minX - m, maxZ + m]], 0x9cba6a);
   for (const ring of map.campus) grass.fill(ring, 0x8ab35c);
   for (const a of map.areas) {
@@ -161,19 +372,37 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
   }
   const houses = map.houses.map((h) => h.ring);
   for (const r of houses) dirt.strip(r, 1, 2.2, 0xbdac84, true); // trodden earth around the houses
-  for (const w of map.water) {
-    bank.strip(w.ring, 1.6, 1.8, 0xa8935f, true);
-    water.fill(w.ring, 0xffffff);
-    shoulder.strip(w.ring, 0.05, 0.55, 0x6f6a45, true); // wet edge
+  for (const w of map.water) bank.strip(w.ring, 1.4, 1.9, 0x9b8959, true); // soft grassy-earth verge outside pond rim
+
+  // Bridges have their own 3D decks above the deepened water, so only approaches outside the 3D decks are painted flat.
+  const clippedRoads = map.roads.flatMap((r) => {
+    if (r.id === BRIDGE_ROAD) return [{ ...r, points: [r.points[0], onBridge([0, 0])] }];
+    if (CEMENT_BRIDGE_ROADS.has(r.id)) {
+      const cb = CEMENT_BRIDGES.find((b) => b.id === r.id)!;
+      const total = Math.hypot(cb.to[0] - cb.from[0], cb.to[1] - cb.from[1]);
+      if (cb.span + 0.5 < total) return [{ ...r, points: [onCementBridge(cb, cb.span - 0.4, 0), cb.to] }];
+      return [];
+    }
+    if (r.id === 'w1027457674') { // stop wide University Road cleanly at the highway edge so its 5 m cap doesn't protrude south
+      const pts = r.points.slice();
+      const a = pts[pts.length - 2], b = pts[pts.length - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      pts[pts.length - 1] = [b[0] - ((b[0] - a[0]) / l) * 3.0, b[1] - ((b[1] - a[1]) / l) * 3.0];
+      return [{ ...r, points: pts }];
+    }
+    return [r];
+  }).sort((a, b) => a.width - b.width);
+
+  for (const r of clippedRoads) shoulder.strip(r.points, r.width + 0.5, r.width > 3 ? 1.5 : 0.7, 0xc4b48f);
+  for (const r of clippedRoads) {
+    const type = roadTypeOf(r);
+    if (type === 'asphalt') roadLayers.asphalt.strip(r.points, r.width - 0.15, 0.35, 0xffffff, 9.0, 1);
+    else if (type === 'brick') roadLayers.brick.strip(r.points, r.width - 0.2, 0.3, 0xffffff, 2.4, Math.max(1, Math.round(r.width / 2.2)));
+    else if (type === 'earth') roadLayers.earth.strip(r.points, r.width - 0.15, 0.45, 0xffffff, 4.5, 1);
+    else {
+      const tint = r.kind === 'footway' ? 0xeae5d9 : r.kind === 'unclassified' ? 0xdedbd2 : 0xebe7de;
+      roadLayers.concrete.strip(r.points, r.width - 0.18, 0.28, tint, 4.6, 1);
+    }
   }
-  const color = (r: GameMap['roads'][number]) =>
-    r.id === 'w367207567' ? 0xb0a998 : r.surface === 'wood' ? 0xa87848 : r.surface === 'mud' || r.surface === 'grass' ? 0xb99a6b
-      : r.kind === 'secondary' ? 0x7b7d7c : r.kind === 'unclassified' ? 0x8d8c86
-      : r.kind === 'footway' || r.kind === 'path' ? 0xcdbf9f : 0xb0a998; // campus roads are worn, dusty concrete
-  // The bridge has its own deck, so only the piece of path before it is painted.
-  const sorted = map.roads.map((r) => (r.id === BRIDGE_ROAD ? { ...r, points: [r.points[0], onBridge([0, 0])] } : r)).sort((a, b) => a.width - b.width);
-  for (const r of sorted) shoulder.strip(r.points, r.width + 0.5, r.width > 3 ? 1.6 : 0.8, 0xc9ba95);
-  for (const r of sorted) roads.strip(r.points, r.width - 0.2, 0.3, color(r));
   for (const b of map.buildings) for (const [i, r] of [b.outer, ...b.holes].entries()) contact.contact(oriented(r, i === 0), 1.9, 0.5);
   for (const r of houses) contact.contact(oriented(r, true), 1.2, 0.45);
 
@@ -190,13 +419,6 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
     blotches(g, rnd, 40, 60, '#b7ab9850', '#ffffff48');
     scatter(g, rnd, 1500, (a) => { g.fillStyle = a < 0.5 ? '#a99f8d80' : '#ffffff80'; g.fillRect(0, 0, 2.5, 2); }, 6);
   }, aniso);
-  const roadMap = pattern(5, 0.45, (g, rnd) => {
-    g.fillStyle = '#dcdbd8'; g.fillRect(0, 0, 512, 512);
-    blotches(g, rnd, 30, 70, '#aaa69c48', '#ffffff40');
-    scatter(g, rnd, 5200, (a) => { g.fillStyle = a < 0.55 ? '#8f8c8570' : '#ffffff90'; g.fillRect(0, 0, 2.2, 2); }, 6);
-    g.strokeStyle = '#7d797066'; g.lineWidth = 1.3; // hairline cracks
-    scatter(g, rnd, 9, (a, b) => { g.beginPath(); g.moveTo(-34, 0); g.lineTo(-12, 8 * a); g.lineTo(6, -9 * b); g.lineTo(34, 6); g.stroke(); }, 60);
-  }, aniso);
   const tileMap = pattern(2.4, 0.15, (g, rnd) => {
     for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
       const k = 222 + Math.floor(rnd() * 30), s = 512 / 6;
@@ -204,9 +426,88 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
       g.fillStyle = `rgb(${k},${k},${k})`; g.fillRect(i * s + 2, j * s + 2, s - 4, s - 4);
     }
   }, aniso);
+
+  // 1. Bitumen / Asphalt highway texture: dark weathered blacktop, wheel tracks, cracks & faded white dashed centerline
+  const asphaltMat = roadMaterial((g, rnd) => {
+    g.fillStyle = '#5c6064'; g.fillRect(0, 0, 512, 512);
+    // Dusty lighter shoulder edges
+    for (const [x0, x1] of [[0, 44], [512, 468]] as const) {
+      const f = g.createLinearGradient(x0, 0, x1, 0); f.addColorStop(0, '#968f8088'); f.addColorStop(1, '#968f8000');
+      g.fillStyle = f; g.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), 512);
+    }
+    // Darker dual wheel tracks
+    for (const x of [142, 370]) { g.fillStyle = '#3a3d4033'; g.fillRect(x - 42, 0, 84, 512); }
+    blotches(g, rnd, 28, 56, '#43474b44', '#7e818433');
+    scatter(g, rnd, 6500, (a) => { g.fillStyle = a < 0.55 ? '#3e414470' : '#8a8e9166'; g.fillRect(0, 0, 2.2, 2); }, 6);
+    g.strokeStyle = '#32353877'; g.lineWidth = 1.4;
+    scatter(g, rnd, 8, (a, b) => { g.beginPath(); g.moveTo(-30, 0); g.lineTo(-8, 9 * a); g.lineTo(10, -7 * b); g.lineTo(30, 5); g.stroke(); }, 50);
+    // Faded white dashed centerline (u = 0.5)
+    g.fillStyle = '#e6e4dccc';
+    g.fillRect(250, 32, 12, 168);
+    g.fillRect(250, 288, 12, 168);
+  }, aniso);
+
+  // 2. Poured Concrete (CC/RCC) campus & Pirtola Bazar road texture: light warm grey slabs with transverse expansion joints
+  const concreteMat = roadMaterial((g, rnd) => {
+    g.fillStyle = '#c5c1b6'; g.fillRect(0, 0, 512, 512);
+    // Dusty edge wear
+    for (const [x0, x1] of [[0, 36], [512, 476]] as const) {
+      const f = g.createLinearGradient(x0, 0, x1, 0); f.addColorStop(0, '#9e958466'); f.addColorStop(1, '#9e958400');
+      g.fillStyle = f; g.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), 512);
+    }
+    blotches(g, rnd, 32, 65, '#9d988c40', '#ebe8df44');
+    scatter(g, rnd, 5000, (a) => { g.fillStyle = a < 0.52 ? '#8b867b58' : '#f5f2e966'; g.fillRect(0, 0, 2.2, 2); }, 6);
+    // Transverse concrete slab expansion joint + subtle longitudinal center seam
+    g.strokeStyle = '#736f6588'; g.lineWidth = 3.5;
+    g.beginPath(); g.moveTo(0, 4); g.lineTo(512, 4); g.stroke();
+    g.strokeStyle = '#85807544'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(256, 0); g.lineTo(256, 512); g.stroke();
+    // Hairline concrete cracks
+    g.strokeStyle = '#77736a55'; g.lineWidth = 1.2;
+    scatter(g, rnd, 7, (a, b) => { g.beginPath(); g.moveTo(-28, 0); g.lineTo(-9, 8 * a); g.lineTo(8, -8 * b); g.lineTo(28, 5); g.stroke(); }, 50);
+  }, aniso);
+
+  // 3. Herringbone Red Brick Soling (HBB) texture: Keramat Ali Hall Road, Taltola Road, Paris Road
+  const brickMat = roadMaterial((g, rnd) => {
+    g.fillStyle = '#c3b293'; g.fillRect(0, 0, 512, 512); // sandy mortar base
+    const tones = ['#a4553d', '#984c36', '#b16349', '#8c4532', '#ab5c42', '#9b543e'];
+    const cell = 32; // herringbone unit (each brick is 2x1 cells)
+    for (let gy = -2; gy < 18; gy++) {
+      for (let gx = -2; gx < 18; gx++) {
+        const horiz = ((gx + gy) & 1) === 0;
+        const x = gx * cell, y = gy * cell;
+        const w = horiz ? cell * 2 - 3 : cell - 3;
+        const h = horiz ? cell - 3 : cell * 2 - 3;
+        g.fillStyle = tones[Math.floor(rnd() * tones.length)];
+        g.fillRect(x + 1.5, y + 1.5, w, h);
+        g.fillStyle = '#ffffff18'; g.fillRect(x + 1.5, y + 1.5, w, 3);
+      }
+    }
+    // Dusty sand drifting over bricks
+    blotches(g, rnd, 24, 58, '#8a745744', '#dfd2b555');
+    scatter(g, rnd, 3200, (a) => { g.fillStyle = a < 0.5 ? '#6e3a2844' : '#e6d8b955'; g.fillRect(0, 0, 2.5, 2); }, 6);
+  }, aniso);
+
+  // 4. Compacted Earth / Gravel path texture
+  const earthMat = roadMaterial((g, rnd) => {
+    g.fillStyle = '#baa37d'; g.fillRect(0, 0, 512, 512);
+    for (const x of [160, 352]) { g.fillStyle = '#99825c35'; g.fillRect(x - 34, 0, 68, 512); }
+    blotches(g, rnd, 36, 60, '#967d5948', '#d9c8a448');
+    scatter(g, rnd, 4000, (a) => { g.fillStyle = a < 0.55 ? '#7c684866' : '#e8dec570'; g.fillRect(0, 0, 3, 2.2); }, 8);
+  }, aniso);
+
   const flat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const { basin, water } = buildPonds(map, aniso);
+
   scene.add(
     grass.mesh(grassMap, -20), dirt.mesh(dirtMap, -19), tiles.mesh(tileMap, -18), bank.mesh(dirtMap, -17),
-    water.mesh(createWater(), -16), shoulder.mesh(dirtMap, -15), roads.mesh(roadMap, -14), contact.mesh(flat, -13),
+    basin, shoulder.mesh(dirtMap, -15), contact.mesh(flat, -10), water,
   );
+  const roadMeshes = [
+    roadLayers.earth.mesh(earthMat, -14),
+    roadLayers.brick.mesh(brickMat, -13),
+    roadLayers.concrete.mesh(concreteMat, -12),
+    roadLayers.asphalt.mesh(asphaltMat, -11),
+  ];
+  for (const rm of roadMeshes) if (rm) scene.add(rm);
 }

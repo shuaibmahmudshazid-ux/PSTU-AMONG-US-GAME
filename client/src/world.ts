@@ -1,9 +1,11 @@
 import { createBridge } from './bridge.ts';
+import { createCementBridges } from './pirtola-bridge.ts';
 import { LIBRARY_AT, LIBRARY_TOP } from '../../shared/library.ts';
 import * as THREE from 'three';
 import { buildingHeight, FLOOR_HEIGHT, PARAPET, type Building, type GameMap, type Pt } from '../../shared/map.ts';
 import { pointInRing } from '../../shared/collision.ts';
 import { createMainGate } from './main-gate.ts';
+import { createFirstGate } from './first-gate.ts';
 import { createShahidMinar } from './shahid-minar.ts';
 import { createRoadside } from './roadside.ts';
 import { createDetails, drawnOutline, STYLES, styleOf, type Style, type StyleName } from './facades.ts';
@@ -12,6 +14,8 @@ import { canvasTexture, weather } from './textures.ts';
 import { addGround } from './ground.ts';
 import { createBazaar } from './bazaar.ts';
 import { createCampusDetails } from './campus.ts';
+import { createBuses } from './buses.ts';
+import { createSherEBanglaHall } from './sher-e-bangla.ts';
 import { SKY, SUN } from './sky.ts';
 
 const area = (ring: Pt[]) => ring.reduce((s, [x, z], i) => {
@@ -95,6 +99,7 @@ function addBuildings(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
     }
   };
   map.buildings.forEach((b) => {
+    if (b.id === 'e8') return; // rendered as bespoke 10-story Sher-e-Bangla Hall landmark
     const h = b.levels * FLOOR_HEIGHT, outer = drawnOutline(b);
     const rings = [{ ring: oriented(outer, true), yard: false }, ...b.holes.map((r) => ({ ring: oriented(r, false), yard: true }))];
     for (const { ring, yard } of rings) {
@@ -159,9 +164,11 @@ function addBuildings(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
 function addLandmarks(scene: THREE.Scene, map: GameMap) {
   const mainGate = createMainGate(map);
   if (mainGate) scene.add(mainGate);
+  const firstGate = createFirstGate(map);
+  if (firstGate) scene.add(firstGate);
   const minar = createShahidMinar(map);
   if (minar) scene.add(minar);
-  scene.add(createRoadside(), createCampusDetails(), createBridge(), createBazaar(map));
+  scene.add(createRoadside(), createCampusDetails(), createBuses(), createSherEBanglaHall(), createBridge(), createCementBridges(), createBazaar(map));
 }
 
 export function buildScene(map: GameMap, maxAnisotropy: number): THREE.Scene {
