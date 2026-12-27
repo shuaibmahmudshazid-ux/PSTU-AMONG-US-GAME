@@ -12,6 +12,7 @@ const css = (c: number) => `#${COLORS[c].toString(16).padStart(6, '0')}`;
 export class Lobby {
   solo = false;
   private shown = '';
+  private inside = false; // in a room or walking alone: the back button leads to the first page
   private busy = true; // a reloaded page first tries to get back into its game
   private name = $<HTMLInputElement>('name');
   private code = $<HTMLInputElement>('code');
@@ -32,7 +33,13 @@ export class Lobby {
       this.go((name) => net.join(this.code.value, name, wardrobe.look));
     });
     $('solo').addEventListener('click', () => { this.solo = true; this.onSolo(); this.draw(); });
-    $('leave').addEventListener('click', () => { if (this.solo) { this.solo = false; this.draw(); } else net.leave(); });
+    $('leave').addEventListener('click', () => this.home());
+    addEventListener('popstate', () => { // the back button of the phone or the browser
+      if (!this.inside) return;
+      // A press by mistake must not throw anybody out of a running game.
+      if (net.inGame && !confirm(tr('খেলা ছেড়ে প্রথম পাতায় যাবে?', 'Leave the game and go to the first page?'))) history.pushState({ pstu: true }, '');
+      else this.home();
+    });
     $('start').addEventListener('click', () => net.send('start'));
     $('stop').addEventListener('click', () => net.send('stop'));
     $('copy').addEventListener('click', async () => {
@@ -64,6 +71,18 @@ export class Lobby {
     net.rejoin().then(() => { this.busy = false; this.draw(); });
   }
 
+  private home() {
+    if (this.solo) { this.solo = false; this.draw(); } else this.net.leave();
+  }
+
+  /** One history entry while inside, so that "back" has somewhere to go. */
+  private remember(inside: boolean) {
+    if (inside === this.inside) return;
+    this.inside = inside;
+    if (inside) { if (!history.state?.pstu) history.pushState({ pstu: true }, ''); }
+    else if (history.state?.pstu) history.back();
+  }
+
   private signedIn() {
     if (this.login.signedIn) { this.net.error = ''; if (!this.name.value) this.name.value = cleanName(this.login.name); }
     this.draw();
@@ -87,6 +106,7 @@ export class Lobby {
       [...net.players.values()].map((p) => [p.name, p.color, p.online])]);
     if (now === this.shown) return; // positions change 20 times a second, this screen does not
     this.shown = now;
+    this.remember(inRoom || this.solo);
     $('home').hidden = inRoom || this.solo;
     $('room').hidden = phase !== 'lobby';
     $('hud').hidden = !(this.solo || phase === 'playing');
@@ -113,7 +133,7 @@ export class Lobby {
     $('sound-solo').hidden = !this.solo;
     if (inRoom) $('sound-panel').hidden = true;
     $('leave').hidden = !this.solo && !inRoom;
-    $('leave').textContent = this.solo ? tr('প্রথম পাতা', 'Home') : tr('রুম ছাড়ো', 'Leave room');
+    $('leave').textContent = this.solo ? tr('← প্রথম পাতা', '← Home') : tr('← রুম ছাড়ো', '← Leave room');
     document.body.classList.toggle('in-lobby', phase === 'lobby');
     document.body.classList.toggle('in-game', phase === 'playing');
     if (this.solo) { $('hud-text').textContent = tr('একা ঘুরছ', 'Exploring alone'); $('stop').hidden = true; }
