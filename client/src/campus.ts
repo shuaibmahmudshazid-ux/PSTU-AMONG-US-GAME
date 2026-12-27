@@ -6,7 +6,7 @@ import {
 import { Painter } from './paint.ts';
 import { canvasTexture, pstuLogoTexture } from './textures.ts';
 
-const WHITE = 0xf0eee6, STEEL = 0xaeb4b5, BRICK = 0x9c4a35;
+const WHITE = 0xf0eee6, STEEL = 0xaeb4b5;
 
 /** Walls, benches, lamps, goals, buses and gardens seen on Street View away from the main road. */
 export function createCampusDetails(): THREE.Group {
@@ -334,9 +334,6 @@ export function createCampusDetails(): THREE.Group {
     p.box([-0.01, 0.01], [2.35, 2.42], [-4.6, 4.6], WHITE); p.box([-0.01, 0.01], [1.5, 1.55], [-4.6, 4.6], WHITE);
     for (let z = -4.4; z < 4.5; z += 0.4) p.box([-0.008, 0.008], [1.5, 2.4], [z, z + 0.02], 0xd8d8d0);
     for (const [x, z] of [[-289, -58.5], [-287, -42]]) { p.at(x, z, 0.12); for (const u of [-0.11, 0, 0.11]) p.box([u - 0.02, u + 0.02], [0, 0.72], [-0.02, 0.02], 0xe8d6a8); }
-  }
-  { // Second gate by the bazaar: brick pillars with an open steel gate
-    for (const [x, z] of [[-31.6, 77.6], [-30.6, 86.6]] as Pt[]) { p.at(x, z); p.box([-0.35, 0.35], [0, 2.6], [-0.35, 0.35], BRICK); p.box([-0.45, 0.45], [2.6, 2.8], [-0.45, 0.45], WHITE); }
   }
 
   const main = p.mesh(), lines = new THREE.BufferGeometry(), net = new THREE.BufferGeometry();

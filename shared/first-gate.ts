@@ -21,19 +21,30 @@ export const FIRST_LEAVES = [
   { x: FIRST_GATE.wicketPier.x0 - 0.05, length: 1.0, height: 2.0, wicket: true },
 ];
 
-export interface FirstGatePose { at: Pt; angle: number }
+export interface FirstGatePose { at: Pt; angle: number; label: string }
 
-/** Stands across University Road at the west entrance, facing outward (west) towards Dumki market. */
-export function firstGatePose(map: GameMap): FirstGatePose | null {
+/** Stands across University Road at both the west entrance (First Gate) and the east bazar entrance (Second Gate). */
+export function portalGatePoses(map: GameMap): FirstGatePose[] {
   const r = map.roads.find((x) => x.id === 'w367198706');
-  if (!r || r.points.length < 2) return null;
-  const [a, b] = r.points, dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
-  // Place ~6 m west of the internal Sher e Bangla Hall Road T-junction so north wall meets CAMPUS_FENCES[0] and guard room sits inside.
-  const t = Math.max(0.1, (len - 6.0) / len);
-  const at: Pt = [a[0] + dx * t, a[1] + dz * t];
-  // Local +z points outward (from b towards a: -dx, -dz).
-  return { at, angle: Math.atan2(-dx, -dz) };
+  if (!r || r.points.length < 2) return [];
+  const poses: FirstGatePose[] = [];
+  // 1. First Gate ("পশ্চিম গেট") at the west entrance, facing outward (west) towards Dumki market.
+  {
+    const [a, b] = r.points, dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
+    const t = Math.max(0.1, (len - 6.0) / len);
+    poses.push({ at: [a[0] + dx * t, a[1] + dz * t], angle: Math.atan2(-dx, -dz), label: 'পশ্চিম গেট' });
+  }
+  // 2. Second Gate ("দ্বিতীয় গেট") at the east entrance by Pirtola Bazar, facing outward (east) towards Market Road.
+  {
+    const a = r.points[r.points.length - 2], b = r.points[r.points.length - 1];
+    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
+    const t = Math.max(0.1, (len - 2.2) / len);
+    poses.push({ at: [a[0] + dx * t, a[1] + dz * t], angle: Math.atan2(dx, dz), label: 'দ্বিতীয় গেট' });
+  }
+  return poses;
 }
+
+export const firstGatePose = (map: GameMap): FirstGatePose | null => portalGatePoses(map)[0] ?? null;
 
 export function firstGateToWorld({ at, angle }: FirstGatePose, x: number, z: number): Pt {
   const s = Math.sin(angle), c = Math.cos(angle);
@@ -41,20 +52,20 @@ export function firstGateToWorld({ at, angle }: FirstGatePose, x: number, z: num
 }
 
 export function firstGateObstacles(map: GameMap): Obstacle[] {
-  const pose = firstGatePose(map);
-  if (!pose) return [];
-  const box = (x0: number, x1: number, z0: number, z1: number, height: number): Obstacle => ({
-    height,
-    ring: ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as Pt[]).map(([x, z]) => firstGateToWorld(pose, x, z)),
-  });
   const { northPillar, southPillar, wicketPier, northWall, southWall, guard } = FIRST_GATE;
-  return [
-    box(northPillar.x0, northPillar.x1, -northPillar.depth / 2, northPillar.depth / 2, northPillar.height),
-    box(southPillar.x0, southPillar.x1, -southPillar.depth / 2, southPillar.depth / 2, southPillar.height),
-    box(wicketPier.x0, wicketPier.x1, -wicketPier.depth / 2, wicketPier.depth / 2, wicketPier.height),
-    box(northWall.x0, northWall.x1, -northWall.depth / 2, northWall.depth / 2, northWall.high),
-    box(southWall.x0, southWall.x1, -southWall.depth / 2, southWall.depth / 2, southWall.high),
-    box(guard.x0 - 0.15, guard.x1, guard.z0, guard.z1, guard.height + guard.fascia),
-    ...FIRST_LEAVES.map((l) => box(l.x - 0.04, l.x + 0.04, -l.length, 0, 0)), // height 0: camera sees through open gate
-  ];
+  return portalGatePoses(map).flatMap((pose) => {
+    const box = (x0: number, x1: number, z0: number, z1: number, height: number): Obstacle => ({
+      height,
+      ring: ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as Pt[]).map(([x, z]) => firstGateToWorld(pose, x, z)),
+    });
+    return [
+      box(northPillar.x0, northPillar.x1, -northPillar.depth / 2, northPillar.depth / 2, northPillar.height),
+      box(southPillar.x0, southPillar.x1, -southPillar.depth / 2, southPillar.depth / 2, southPillar.height),
+      box(wicketPier.x0, wicketPier.x1, -wicketPier.depth / 2, wicketPier.depth / 2, wicketPier.height),
+      box(northWall.x0, northWall.x1, -northWall.depth / 2, northWall.depth / 2, northWall.high),
+      box(southWall.x0, southWall.x1, -southWall.depth / 2, southWall.depth / 2, southWall.high),
+      box(guard.x0 - 0.15, guard.x1, guard.z0, guard.z1, guard.height + guard.fascia),
+      ...FIRST_LEAVES.map((l) => box(l.x - 0.04, l.x + 0.04, -l.length, 0, 0)), // height 0: camera sees through open gate
+    ];
+  });
 }

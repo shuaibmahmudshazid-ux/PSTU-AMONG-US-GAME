@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap } from '../../shared/map.ts';
-import { FIRST_GATE, FIRST_LEAVES, firstGatePose } from '../../shared/first-gate.ts';
+import { FIRST_GATE, FIRST_LEAVES, portalGatePoses, type FirstGatePose } from '../../shared/first-gate.ts';
 import { brickTexture, canvasTexture, pstuLogoTexture } from './textures.ts';
 
 const BLUE = 0x1e5cb3, WHITE = 0xeeece4, PLASTER = 0xd8d7d0, BLACK = 0x1c1e21, ROOF_GREY = 0xdadbd6;
@@ -62,18 +62,16 @@ const boardTexture = () => canvasTexture(1536, 360, (g) => {
 });
 
 /** Check Post roof fascia signboard: dark blue top line + red bottom line on light grey concrete. */
-const fasciaTexture = () => canvasTexture(1024, 180, (g) => {
+const fasciaTexture = (title: string) => canvasTexture(1024, 180, (g) => {
   g.fillStyle = '#dadbd6'; g.fillRect(0, 0, 1024, 180);
   g.fillStyle = '#00000010'; g.fillRect(0, 0, 1024, 12); g.fillRect(0, 168, 1024, 12);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = '#173f8f'; fitText(g, 'পশ্চিম গেট', 60, 68, 920, BANGLA);
+  g.fillStyle = '#173f8f'; fitText(g, title, 60, 68, 920, BANGLA);
   g.fillStyle = '#c22424'; fitText(g, 'চেক পোস্ট, পবিপ্রবি', 130, 56, 940, BANGLA);
 });
 
-/** PSTU First Gate ("পশ্চিম গেট") with steel portal, white pillars, pedestrian wicket, wing walls and red-brick Check Post. */
-export function createFirstGate(map: GameMap): THREE.Group | null {
-  const pose = firstGatePose(map);
-  if (!pose) return null;
+/** Builds one portal gate (First Gate / Second Gate) with steel arch, PSTU logo, pillars, wicket, wing walls and Check Post. */
+function buildPortalGate(pose: FirstGatePose, boardMat: THREE.Material, logoMat: THREE.Material, slatMat: THREE.Material, wicketMat: THREE.Material): THREE.Group {
   const group = new THREE.Group();
   group.position.set(pose.at[0], 0, pose.at[1]);
   group.rotation.y = pose.angle;
@@ -137,11 +135,9 @@ export function createFirstGate(map: GameMap): THREE.Group | null {
   // Blue steel signboard box frame
   solid([-portal.x + 0.06, portal.x - 0.06], [portal.lowBar + 0.04, portal.highBar - 0.04], [portal.z - 0.06, portal.z + 0.06], BLUE);
   const bw = (portal.x - 0.12) * 2, bh = portal.highBar - portal.lowBar - 0.14, by = (portal.lowBar + portal.highBar) / 2;
-  const boardMat = new THREE.MeshLambertMaterial({ map: boardTexture() });
   // West (outside) & East (inside) signboard faces + real PSTU logo on both sides
   const frontBoard = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh).translate(0, by, portal.z + 0.07), boardMat);
   const backBoard = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh).rotateY(Math.PI).translate(0, by, portal.z - 0.07), boardMat);
-  const logoMat = new THREE.MeshLambertMaterial({ map: pstuLogoTexture(), transparent: true, alphaTest: 0.08 });
   const lw = 0.42, lh = 0.45, ly = by + 0.23;
   const frontLogo = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh).translate(0, ly, portal.z + 0.082), logoMat);
   const backLogo = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh).rotateY(Math.PI).translate(0, ly, portal.z - 0.082), logoMat);
@@ -196,8 +192,8 @@ export function createFirstGate(map: GameMap): THREE.Group | null {
   solid([rx0 - 0.04, rx1 + 0.04], [g.height + g.fascia, g.height + g.fascia + 0.05], [rz0 - 0.04, rz1 + 0.04], 0xbabcb6);
   // Horizontal glowing white tube light under the north overhang
   solid([g.x0 - 0.36, g.x0 - 0.28], [g.height - 0.06, g.height], [-3.1, -1.7], 0xfffef4);
-  // Fascia signboards on BOTH north (x = rx0, facing -x) and east (z = rz0, facing -z) faces
-  const fTex = fasciaTexture(), fMat = new THREE.MeshLambertMaterial({ map: fTex });
+  // Fascia signboards on BOTH road-facing and inner faces
+  const fTex = fasciaTexture(pose.label), fMat = new THREE.MeshLambertMaterial({ map: fTex });
   const northSign = new THREE.Mesh(
     new THREE.PlaneGeometry(rz1 - rz0 - 0.16, g.fascia - 0.04).rotateY(-Math.PI / 2).translate(rx0 - 0.015, g.height + g.fascia / 2, (rz0 + rz1) / 2),
     fMat,
@@ -214,16 +210,28 @@ export function createFirstGate(map: GameMap): THREE.Group | null {
   const wicketLeaves = FIRST_LEAVES.filter((l) => l.wicket).map((l) =>
     new THREE.PlaneGeometry(l.length, l.height).rotateY(Math.PI / 2).translate(l.x, l.height / 2 + 0.05, -l.length / 2));
 
-  const cutout = (t: THREE.Texture) => new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide });
   group.add(
     new THREE.Mesh(mergeGeometries(bricks), new THREE.MeshLambertMaterial({ map: brickTexture() })),
     new THREE.Mesh(mergeGeometries(solids), new THREE.MeshLambertMaterial({ vertexColors: true })),
-    new THREE.Mesh(mergeGeometries(vehicleLeaves), cutout(slatLeafTexture())),
-    new THREE.Mesh(mergeGeometries(wicketLeaves), cutout(wicketTexture())),
+    new THREE.Mesh(mergeGeometries(vehicleLeaves), slatMat),
+    new THREE.Mesh(mergeGeometries(wicketLeaves), wicketMat),
   );
   const wGeo = new THREE.BufferGeometry();
   wGeo.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
   group.add(new THREE.LineSegments(wGeo, new THREE.LineBasicMaterial({ color: 0x3b3d40 })));
 
   return group;
+}
+
+/** PSTU First Gate ("পশ্চিম গেট") and Second Gate ("দ্বিতীয় গেট"), sharing the same portal design. */
+export function createFirstGate(map: GameMap): THREE.Group | null {
+  const poses = portalGatePoses(map);
+  if (!poses.length) return null;
+  const cutout = (t: THREE.Texture) => new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide });
+  const boardMat = new THREE.MeshLambertMaterial({ map: boardTexture() });
+  const logoMat = new THREE.MeshLambertMaterial({ map: pstuLogoTexture(), transparent: true, alphaTest: 0.08 });
+  const slatMat = cutout(slatLeafTexture()), wicketMat = cutout(wicketTexture());
+  const root = new THREE.Group();
+  for (const pose of poses) root.add(buildPortalGate(pose, boardMat, logoMat, slatMat, wicketMat));
+  return root;
 }
