@@ -16,7 +16,7 @@ export const VOICE = {
 const MEETING: Rule = { living: 'all', ghostsHearLiving: 'all', ghosts: 'all', livingHearGhosts: 'none' }; // like the text chat
 const TOGETHER: Rule = { living: 'all', ghostsHearLiving: 'all', ghosts: 'all', livingHearGhosts: 'all' };
 export const VOICE_RULES: Record<Phase, Rule> = {
-  lobby: TOGETHER, countdown: TOGETHER,
+  lobby: TOGETHER, tour: TOGETHER, countdown: TOGETHER,
   playing: { living: 'near', ghostsHearLiving: 'near', ghosts: 'all', livingHearGhosts: 'none' },
   talk: MEETING, vote: MEETING, result: MEETING,
   ended: TOGETHER,

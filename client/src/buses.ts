@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { BUSES } from '../../shared/campus-props.ts';
 import { Painter } from './paint.ts';
 import { canvasTexture, pstuLogoTexture } from './textures.ts';
+import { campusEnvMap } from './pbr.ts';
 
 const BLUE = 0x1273c4, BLUE_DARK = 0x0d5999, WHITE = 0xf2f4f6, BLACK = 0x1a1d20, RUBBER = 0x1e2022, RIM = 0xb8bec2, GLASS = 0x182128;
 const BANGLA = '"Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", sans-serif';
-const BUS_NAMES = ['কাঠগোলাপ', 'মাধবীলতা', 'রক্তজবা'];
-const PLATES = ['১১-০০০৭', '১১-০০০৮', '১১-০০০৯'];
+const BUS_NAMES = ['কাঠগোলাপ', 'মাধবীলতা', 'রক্তজবা', 'শিউলি', 'কৃষ্ণচূড়া'];
+const PLATES = ['১১-০০০৭', '১১-০০০৮', '১১-০০০৯', '১১-০০১০', '১১-০০১১'];
 
 function fitText(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, maxW: number, family: string, weight = '700') {
   g.font = `${weight} ${size}px ${family}`;
@@ -192,70 +193,157 @@ function rearTexture(plate: string): THREE.CanvasTexture {
   });
 }
 
+let sharedBusMats: {
+  sideBn: THREE.MeshStandardMaterial;
+  sideEn: THREE.MeshStandardMaterial;
+  logoMat: THREE.MeshLambertMaterial;
+  bodyGeo: THREE.BufferGeometry;
+  bodyMat: THREE.Material;
+  frontMats: THREE.MeshStandardMaterial[];
+  rearMats: THREE.MeshStandardMaterial[];
+} | undefined;
+
+function getSharedBusAssets() {
+  if (sharedBusMats) return sharedBusMats;
+  const W = 2.42, H = 3.04, L = 9.4, hw = W / 2, hl = L / 2;
+  const busPanel = (map: THREE.CanvasTexture) => new THREE.MeshStandardMaterial({
+    map, roughness: 0.24, metalness: 0.32, envMap: campusEnvMap(), envMapIntensity: 1.05,
+  });
+  const sideBn = busPanel(sideTexture('bn', false));
+  const sideEn = busPanel(sideTexture('en', true));
+  const logoMat = new THREE.MeshLambertMaterial({ map: pstuLogoTexture(), transparent: true, alphaTest: 0.08 });
+
+  const p = new Painter();
+  p.box([-hw + 0.02, hw - 0.02], [0.42, 1.48], [-hl + 0.02, hl - 0.02], BLUE);
+  p.box([-hw + 0.02, hw - 0.02], [1.48, H - 0.08], [-hl + 0.02, hl - 0.02], WHITE);
+  p.box([-hw + 0.14, hw - 0.14], [H - 0.08, H + 0.04], [-hl + 0.16, hl - 0.16], WHITE);
+  p.box([-hw + 0.18, hw - 0.18], [0.28, 0.44], [-hl + 0.25, hl - 0.25], BLACK);
+  for (const z of [-1.8, 1.6]) p.box([-0.42, 0.42], [H + 0.04, H + 0.14], [z - 0.35, z + 0.35], 0xd9dfe4);
+  p.box([-hw, hw], [0.36, 0.56], [hl - 0.08, hl + 0.06], BLUE_DARK);
+  p.box([-hw, hw], [0.36, 0.52], [-hl - 0.05, -hl + 0.06], BLUE_DARK);
+  for (const s of [-1, 1]) {
+    const mx = s * (hw + 0.22);
+    p.rod([s * (hw - 0.04), H - 0.18, hl - 0.06], [mx, H - 0.12, hl + 0.34], 0.032, BLACK, 6);
+    p.rod([mx, H - 0.12, hl + 0.34], [mx, H - 0.42, hl + 0.42], 0.032, BLUE, 6);
+    p.box([mx - 0.06, mx + 0.06], [H - 0.86, H - 0.38], [hl + 0.34, hl + 0.46], BLUE);
+    p.box([mx - 0.05, mx + 0.05], [H - 0.82, H - 0.42], [hl + 0.32, hl + 0.35], GLASS);
+  }
+  for (const z of [-2.64, 2.07]) {
+    for (const s of [-1, 1]) {
+      const wx = s * (hw - 0.14);
+      p.add(new THREE.CylinderGeometry(0.48, 0.48, 0.34, 18).rotateZ(Math.PI / 2).translate(wx, 0.48, z), RUBBER);
+      p.add(new THREE.CylinderGeometry(0.28, 0.28, 0.36, 14).rotateZ(Math.PI / 2).translate(wx, 0.48, z), RIM);
+      p.add(new THREE.CylinderGeometry(0.11, 0.11, 0.38, 10).rotateZ(Math.PI / 2).translate(wx, 0.48, z), BLACK);
+    }
+  }
+  const baseMesh = p.mesh();
+  const frontMats = BUS_NAMES.map((name, i) => busPanel(frontTexture(name, PLATES[i])));
+  const rearMats = PLATES.map((plate) => busPanel(rearTexture(plate)));
+
+  return (sharedBusMats = {
+    sideBn, sideEn, logoMat, bodyGeo: baseMesh.geometry, bodyMat: baseMesh.material as THREE.Material, frontMats, rearMats,
+  });
+}
+
+/** Builds one full-detail PSTU blue-and-white Tata/Hino university bus (+z = front), sharing cached geometry & PBR textures. */
+export function createDetailedBus(idx: number, scaleX = 1, scaleY = 1, scaleZ = 1): THREE.Group {
+  const { sideBn, sideEn, logoMat, bodyGeo, bodyMat, frontMats, rearMats } = getSharedBusAssets();
+  const W = 2.42, H = 3.04, L = 9.4, hw = W / 2, hl = L / 2;
+  const panelH = H - 0.44, panelY = 0.44 + panelH / 2;
+
+  const bus = new THREE.Group();
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  body.castShadow = body.receiveShadow = true;
+
+  const rightSide = new THREE.Mesh(new THREE.PlaneGeometry(L, panelH).rotateY(Math.PI / 2).translate(hw + 0.012, panelY, 0), sideEn);
+  const leftSide = new THREE.Mesh(new THREE.PlaneGeometry(L, panelH).rotateY(-Math.PI / 2).translate(-hw - 0.012, panelY, 0), sideBn);
+  const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(W, panelH).translate(0, panelY, hl + 0.012), frontMats[idx % frontMats.length]);
+  const rearFace = new THREE.Mesh(new THREE.PlaneGeometry(W, panelH).rotateY(Math.PI).translate(0, panelY, -hl - 0.012), rearMats[idx % rearMats.length]);
+  const logoRight = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.45).rotateY(Math.PI / 2).translate(hw + 0.022, 1.38, 2.2), logoMat);
+  const logoLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.45).rotateY(-Math.PI / 2).translate(-hw - 0.022, 1.38, -2.05), logoMat);
+
+  bus.add(body, rightSide, leftSide, frontFace, rearFace, logoRight, logoLeft);
+  bus.scale.set(scaleX, scaleY, scaleZ);
+  return bus;
+}
+
+/** Adds heavy rust streaks, moss grime, and faded paint wear over a bus canvas texture. */
+function applyRustAndGrime(src: HTMLCanvasElement, seed: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d')!;
+  g.drawImage(src, 0, 0);
+  // Desaturate / yellow-fade old paint
+  g.fillStyle = 'rgba(138, 128, 88, 0.34)';
+  g.fillRect(0, 0, c.width, c.height);
+  let s = seed;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  // Dark moss & rain grime along upper roof edge & window sills
+  const topGrad = g.createLinearGradient(0, 0, 0, c.height * 0.45);
+  topGrad.addColorStop(0, 'rgba(34, 42, 24, 0.72)');
+  topGrad.addColorStop(1, 'rgba(34, 42, 24, 0)');
+  g.fillStyle = topGrad;
+  g.fillRect(0, 0, c.width, c.height * 0.45);
+  // Rusty brown-orange patches & vertical drip streaks
+  for (let i = 0; i < 65; i++) {
+    const x = rnd() * c.width, y = rnd() * c.height;
+    const w = 10 + rnd() * 42, h = 14 + rnd() * 75;
+    g.fillStyle = rnd() < 0.55 ? 'rgba(118, 52, 24, 0.42)' : 'rgba(54, 62, 34, 0.45)';
+    g.fillRect(x, y, w, h);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+let sharedRustyMats: {
+  sideBn: THREE.MeshStandardMaterial;
+  sideEn: THREE.MeshStandardMaterial;
+  front: THREE.MeshStandardMaterial;
+  rear: THREE.MeshStandardMaterial;
+  bodyMat: THREE.MeshStandardMaterial;
+} | undefined;
+
+/** Builds a full-detail old rusty/weathered PSTU bus (same realistic bus geometry, heavy rust + moss + matte wear). */
+export function createRustyBus(idx: number, scaleX = 0.96, scaleY = 0.98, scaleZ = 0.84): THREE.Group {
+  const { bodyGeo } = getSharedBusAssets();
+  if (!sharedRustyMats) {
+    const rustyMat = (tex: THREE.CanvasTexture) => new THREE.MeshStandardMaterial({
+      map: tex, bumpMap: tex, bumpScale: 0.05, roughness: 0.88, metalness: 0.12, envMap: campusEnvMap(), envMapIntensity: 0.35,
+    });
+    sharedRustyMats = {
+      sideBn: rustyMat(applyRustAndGrime(sideTexture('bn', false).image as HTMLCanvasElement, 501)),
+      sideEn: rustyMat(applyRustAndGrime(sideTexture('en', true).image as HTMLCanvasElement, 509)),
+      front: rustyMat(applyRustAndGrime(frontTexture(BUS_NAMES[idx % BUS_NAMES.length], PLATES[idx % PLATES.length]).image as HTMLCanvasElement, 521)),
+      rear: rustyMat(applyRustAndGrime(rearTexture(PLATES[idx % PLATES.length]).image as HTMLCanvasElement, 541)),
+      bodyMat: new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xb8ad92, roughness: 0.90, metalness: 0.10, envMap: campusEnvMap(), envMapIntensity: 0.3 }),
+    };
+  }
+  const W = 2.42, H = 3.04, L = 9.4, hw = W / 2, hl = L / 2;
+  const panelH = H - 0.44, panelY = 0.44 + panelH / 2;
+  const bus = new THREE.Group();
+  const body = new THREE.Mesh(bodyGeo, sharedRustyMats.bodyMat);
+  body.castShadow = body.receiveShadow = true;
+
+  const rightSide = new THREE.Mesh(new THREE.PlaneGeometry(L, panelH).rotateY(Math.PI / 2).translate(hw + 0.012, panelY, 0), sharedRustyMats.sideEn);
+  const leftSide = new THREE.Mesh(new THREE.PlaneGeometry(L, panelH).rotateY(-Math.PI / 2).translate(-hw - 0.012, panelY, 0), sharedRustyMats.sideBn);
+  const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(W, panelH).translate(0, panelY, hl + 0.012), sharedRustyMats.front);
+  const rearFace = new THREE.Mesh(new THREE.PlaneGeometry(W, panelH).rotateY(Math.PI).translate(0, panelY, -hl - 0.012), sharedRustyMats.rear);
+
+  bus.add(body, rightSide, leftSide, frontFace, rearFace);
+  bus.scale.set(scaleX, scaleY, scaleZ);
+  return bus;
+}
+
 /** Detailed 3D PSTU blue-and-white university buses parked at the First Gate bus stand. */
 export function createBuses(): THREE.Group {
   const group = new THREE.Group();
-  const sideBn = new THREE.MeshLambertMaterial({ map: sideTexture('bn', false) });
-  const sideEn = new THREE.MeshLambertMaterial({ map: sideTexture('en', true) });
-  const logoMat = new THREE.MeshLambertMaterial({ map: pstuLogoTexture(), transparent: true, alphaTest: 0.08 });
-
-  const W = 2.42, H = 3.04, L = 9.4;
-  const hw = W / 2, hl = L / 2;
-
   BUSES.forEach(({ at, a }, idx) => {
-    const bus = new THREE.Group();
+    const bus = createDetailedBus(idx);
     bus.position.set(at[0], 0, at[1]);
     bus.rotation.y = a; // +z is front of bus
-
-    const p = new Painter();
-    // Main bus shell & slightly domed roof + dark underbody chassis
-    p.box([-hw + 0.02, hw - 0.02], [0.42, 1.48], [-hl + 0.02, hl - 0.02], BLUE);
-    p.box([-hw + 0.02, hw - 0.02], [1.48, H - 0.08], [-hl + 0.02, hl - 0.02], WHITE);
-    p.box([-hw + 0.14, hw - 0.14], [H - 0.08, H + 0.04], [-hl + 0.16, hl - 0.16], WHITE); // roof crown
-    p.box([-hw + 0.18, hw - 0.18], [0.28, 0.44], [-hl + 0.25, hl - 0.25], BLACK); // chassis
-    // Two white roof ventilation hatches
-    for (const z of [-1.8, 1.6]) p.box([-0.42, 0.42], [H + 0.04, H + 0.14], [z - 0.35, z + 0.35], 0xd9dfe4);
-    // Subtle front/rear bumper lip
-    p.box([-hw, hw], [0.36, 0.56], [hl - 0.08, hl + 0.06], BLUE_DARK);
-    p.box([-hw, hw], [0.36, 0.52], [-hl - 0.05, -hl + 0.06], BLUE_DARK);
-
-    // Iconic overarching curved "rabbit-ear" side mirrors at front top corners (blue-and-black arms + vertical housings)
-    for (const s of [-1, 1]) {
-      const mx = s * (hw + 0.22);
-      p.rod([s * (hw - 0.04), H - 0.18, hl - 0.06], [mx, H - 0.12, hl + 0.34], 0.032, BLACK, 6);
-      p.rod([mx, H - 0.12, hl + 0.34], [mx, H - 0.42, hl + 0.42], 0.032, BLUE, 6);
-      p.box([mx - 0.06, mx + 0.06], [H - 0.86, H - 0.38], [hl + 0.34, hl + 0.46], BLUE);
-      p.box([mx - 0.05, mx + 0.05], [H - 0.82, H - 0.42], [hl + 0.32, hl + 0.35], GLASS);
-    }
-
-    // Four realistic wheels centered exactly inside the painted wheel arches (wx = 224 -> -2.64, wx = 738 -> +2.07)
-    for (const z of [-2.64, 2.07]) {
-      for (const s of [-1, 1]) {
-        const wx = s * (hw - 0.14);
-        p.add(new THREE.CylinderGeometry(0.48, 0.48, 0.34, 18).rotateZ(Math.PI / 2).translate(wx, 0.48, z), RUBBER);
-        p.add(new THREE.CylinderGeometry(0.28, 0.28, 0.36, 14).rotateZ(Math.PI / 2).translate(wx, 0.48, z), RIM);
-        p.add(new THREE.CylinderGeometry(0.11, 0.11, 0.38, 10).rotateZ(Math.PI / 2).translate(wx, 0.48, z), BLACK);
-      }
-    }
-
-    const body = p.mesh();
-    body.castShadow = body.receiveShadow = true;
-    bus.add(body);
-
-    // Textured panels: left side (Bangla livery), right side (English livery), front fascia & windshield, rear fascia
-    const panelH = H - 0.44, panelY = 0.44 + panelH / 2;
-    const rightSide = new THREE.Mesh(new THREE.PlaneGeometry(L, panelH).rotateY(Math.PI / 2).translate(hw + 0.012, panelY, 0), sideEn);
-    const leftSide = new THREE.Mesh(new THREE.PlaneGeometry(L, panelH).rotateY(-Math.PI / 2).translate(-hw - 0.012, panelY, 0), sideBn);
-    const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(W, panelH).translate(0, panelY, hl + 0.012), new THREE.MeshLambertMaterial({ map: frontTexture(BUS_NAMES[idx % BUS_NAMES.length], PLATES[idx % PLATES.length]) }));
-    const rearFace = new THREE.Mesh(new THREE.PlaneGeometry(W, panelH).rotateY(Math.PI).translate(0, panelY, -hl - 0.012), new THREE.MeshLambertMaterial({ map: rearTexture(PLATES[idx % PLATES.length]) }));
-
-    // Real crisp PSTU PNG logo sitting cleanly to the LEFT of the university name on BOTH sides
-    const logoRight = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.45).rotateY(Math.PI / 2).translate(hw + 0.022, 1.38, 2.2), logoMat);
-    const logoLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.45).rotateY(-Math.PI / 2).translate(-hw - 0.022, 1.38, -2.05), logoMat);
-
-    bus.add(rightSide, leftSide, frontFace, rearFace, logoRight, logoLeft);
     group.add(bus);
   });
-
   return group;
 }

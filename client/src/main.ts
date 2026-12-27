@@ -25,6 +25,9 @@ import { sound } from './sound.ts';
 import { Tasks } from './tasks.ts';
 import { num, onLang, placeName, tr } from './lang.ts';
 import { Wardrobe } from './wardrobe.ts';
+import { WaterReflection } from './water-reflection.ts';
+import { PostFx } from './postfx.ts';
+import { Environment, type TimeMode, type WeatherMode } from './environment.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -35,6 +38,8 @@ async function boot() {
   const canvas = $<HTMLCanvasElement>('game');
   const touch = matchMedia('(pointer: coarse)').matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
   const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 700);
   const world = new CollisionWorld(map);
   await nextFrame();
@@ -43,6 +48,19 @@ async function boot() {
   const sky = createSky(touch);
   scene.add(sky, ...ZONES.map((z) => createMeetingTable(z.table)));
   const fence = new ZoneFence(scene);
+  const waterMesh = scene.getObjectByName('campus-water') as THREE.Mesh | undefined;
+  const waterRefl = waterMesh ? new WaterReflection(waterMesh, touch) : null;
+  if (waterMesh && waterRefl) {
+    const u = (waterMesh.material as THREE.ShaderMaterial).uniforms;
+    u.tReflect.value = waterRefl.target.texture;
+    u.tReflectMatrix.value = waterRefl.textureMatrix;
+    u.hasReflect = waterRefl.hasReflection;
+  }
+  const postFx = new PostFx(renderer, scene, camera, touch);
+  const env = new Environment(scene, renderer, sky, touch, (m) => postFx.setMode(m));
+  const timeSel = $<HTMLSelectElement>('env-time'), weatherSel = $<HTMLSelectElement>('env-weather');
+  if (timeSel) { timeSel.value = env.timeMode; timeSel.onchange = () => env.setTimeMode(timeSel.value as TimeMode); }
+  if (weatherSel) { weatherSel.value = env.weatherMode; weatherSel.onchange = () => env.setWeatherMode(weatherSel.value as WeatherMode); }
   await nextFrame();
   const trees = new Trees(scene, world.trees, touch ? 40 : 75); // less detail on phones
   const grass = new Grass(scene, map, world, touch ? 1100 : 4200);
@@ -101,8 +119,10 @@ net.onChange(); // the saved character
 function resize() {
   const w = Math.max(1, Math.round(canvas.clientWidth || visualViewport?.width || innerWidth));
   const h = Math.max(1, Math.round(canvas.clientHeight || visualViewport?.height || innerHeight));
-  renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2));
+  const pr = Math.min(devicePixelRatio, touch ? 1.5 : 2);
+  renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
+  postFx.resize(w, h, pr);
   camera.aspect = w / h;
   // Sync vertical FOV to the screen's aspect ratio so tall portrait and wide landscape phones stay well framed.
   camera.fov = camera.aspect >= 1
@@ -123,7 +143,8 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 sun.castShadow = true;
 sun.shadow.mapSize.setScalar(touch ? 1024 : 2048);
-sun.shadow.radius = 2.5;
+sun.shadow.radius = 4.0;
+sun.shadow.blurSamples = touch ? 8 : 16;
 const shadowAt = { x: Infinity, z: Infinity, top: false };
 function updateShadow(x: number, z: number, top: boolean) {
   if (top !== shadowAt.top) scene.traverse((o) => { if (o instanceof THREE.LineSegments) o.visible = !top; }); // wires hide the roads from above
@@ -218,13 +239,15 @@ renderer.setAnimationLoop((now) => {
   fence.update(view.zone?.rect ?? null, x, z, input.topView);
   clock.value += dt;
   sky.position.copy(camera.position); sky.visible = !input.topView;
+  env.update(camera, input.topView);
   trees.update(x, z, input.topView);
   grass.update(x, z, input.topView);
   updateShadow(x, z, input.topView);
   labels.update(camera, x, z, input.topView);
   wardrobe.update(renderer);
   if (!view.open) view.update(x, z, model.root.rotation.y);
-  renderer.render(scene, camera);
+  waterRefl?.update(renderer, scene, camera, input.topView);
+  postFx.render();
 
   // Reveal the page only after 2 full GPU frames (shaders + shadow map + portrait warmed up) for a smooth fade-in.
   if (warmed < 2 && ++warmed === 2) {
@@ -248,7 +271,7 @@ renderer.setAnimationLoop((now) => {
 // Browsers stop drawing in a tab that is not in view; the voices must go on.
 setInterval(() => { if (performance.now() - last > 250) voice.update(input.yaw); }, 300);
 
-if (import.meta.env.DEV || import.meta.env.VITE_TEST) Object.assign(window, { game: { player, input, world, renderer, camera, map, trees, net, others, lobby, match, tasks, voice, sound } });
+if (import.meta.env.DEV || import.meta.env.VITE_TEST) Object.assign(window, { game: { player, input, world, renderer, camera, map, trees, net, others, lobby, match, tasks, voice, sound, env } });
 }
 
 void boot();

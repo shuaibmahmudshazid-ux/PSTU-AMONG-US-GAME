@@ -71,14 +71,27 @@
     <div id="deck">
       <div id="login"><small id="google-text"></small><button id="google-button" type="button"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span id="google-label"></span></button></div>
       <div id="google-in" class="row" hidden><small id="google-name"></small><button id="google-out" type="button" class="quiet" data-en="Sign out">লগআউট</button></div>
-      <button id="create" type="button"></button>
-      <form id="join-form">
-        <label for="code" data-en="Or enter with a room code">অথবা রুম কোড দিয়ে ঢোকো</label>
-        <div class="row"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button id="join" type="submit" data-en="Enter">ঢোকো</button></div>
-      </form>
+      <div class="home-sec" id="sec-game">
+        <small class="sec-title" data-en="Imposter Game (8–15 players)">গেম খেলো (৮–১৫ জন)</small>
+        <button id="create" type="button"></button>
+        <form id="join-form">
+          <label for="code" data-en="Or join with a room code (Game / Tour)">অথবা রুম কোড দিয়ে ঢোকো (গেম / ঘোরাঘুরি)</label>
+          <div class="row"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button id="join" type="submit" data-en="Enter">ঢোকো</button></div>
+        </form>
+      </div>
+      <div class="home-sec" id="sec-tour">
+        <small class="sec-title" data-en="Campus Tour & Hangout">ক্যাম্পাস ঘোরাঘুরি</small>
+        <div class="row">
+          <button id="tour-create" type="button" class="tour-btn" data-en="Explore together">একসাথে ঘুরো</button>
+          <button id="solo" type="button" class="quiet" data-en="Explore alone">একা ঘুরো</button>
+        </div>
+      </div>
       <p id="error" role="alert" hidden></p>
-      <div class="row"><button id="solo" type="button" class="quiet" data-en="Explore the map alone">একা ম্যাপ ঘুরে দেখো</button><button id="sound-home" type="button" class="quiet sound-button" aria-label="সাউন্ড সেটিংস" title="সাউন্ড সেটিংস" data-en-aria-label="Sound settings" data-en-title="Sound settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9Z"/><path class="line" d="M16 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="slash" d="M4 3l16 18"/></svg></button><button id="full-home" type="button" class="quiet sound-button" aria-label="ফুলস্ক্রিন" title="ফুলস্ক্রিন" data-en-aria-label="Full screen" data-en-title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
-      <div class="lang" role="group" aria-label="ভাষা / Language"></div>
+      <div class="row home-tools">
+        <div class="lang" role="group" aria-label="ভাষা / Language"></div>
+        <button id="sound-home" type="button" class="quiet sound-button" aria-label="সাউন্ড সেটিংস" title="সাউন্ড সেটিংস" data-en-aria-label="Sound settings" data-en-title="Sound settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9Z"/><path class="line" d="M16 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="slash" d="M4 3l16 18"/></svg></button>
+        <button id="full-home" type="button" class="quiet sound-button" aria-label="ফুলস্ক্রিন" title="ফুলস্ক্রিন" data-en-aria-label="Full screen" data-en-title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+      </div>
     </div>
   </section>
   <section id="room" class="panel side" hidden>
@@ -132,6 +145,20 @@
       <label class="row"><span data-en="Game sound">গেমের সাউন্ড</span><input id="sound-on" type="checkbox"></label>
       <label for="sound-music" data-en="Music">মিউজিক</label><input id="sound-music" type="range" min="0" max="100" step="5">
       <label for="sound-effects" data-en="Sound effects">সাউন্ড ইফেক্ট</label><input id="sound-effects" type="range" min="0" max="100" step="5">
+      <label for="env-time" data-en="Time of day">সময়</label>
+      <select id="env-time">
+        <option value="auto" data-en="Auto (Real time)">অটো (আসল সময়)</option>
+        <option value="day" data-en="Day">দিন</option>
+        <option value="sunset" data-en="Sunset">সন্ধ্যা</option>
+        <option value="night" data-en="Night">রাত</option>
+      </select>
+      <label for="env-weather" data-en="Season / Weather">ঋতু / আবহাওয়া</label>
+      <select id="env-weather">
+        <option value="auto" data-en="Auto (Season)">অটো (ঋতু অনুযায়ী)</option>
+        <option value="snow" data-en="Snowfall (Winter)">তুষারপাত (শীত)</option>
+        <option value="rain" data-en="Rain (Monsoon)">বৃষ্টি (বর্ষা)</option>
+        <option value="clear" data-en="Clear">স্বাভাবিক</option>
+      </select>
       <button id="full" type="button" class="quiet"></button>
     </div>
   </section>
@@ -146,6 +173,23 @@
     <label for="voice-volume" data-en="Volume of the others">অন্যদের আওয়াজ</label><input id="voice-volume" type="range" min="0" max="150" step="5">
     <ul id="voice-list"></ul>
     <small data-en="During a game you only hear players near you. Use headphones if there is an echo.">খেলার সময় শুধু কাছের খেলোয়াড়দের শোনা যায়। প্রতিধ্বনি হলে হেডফোন ব্যবহার করো।</small>
+  </section>
+  <div id="tour-bar" hidden>
+    <span id="tour-info"></span>
+    <button id="tour-copy" type="button" class="quiet" data-en="Copy link">লিংক কপি</button>
+  </div>
+  <section id="tour-chat" hidden>
+    <div id="tour-chat-head">
+      <strong data-en="Campus Chat">ক্যাম্পাস চ্যাট</strong>
+      <button id="tour-chat-toggle" type="button" class="quiet" aria-label="চ্যাট ছোট/বড় করো" data-en-aria-label="Toggle chat">–</button>
+    </div>
+    <div id="tour-chat-body">
+      <div id="tour-chat-log" aria-live="polite"></div>
+      <form id="tour-chat-form">
+        <input id="tour-chat-text" maxlength="120" autocomplete="off" placeholder="মেসেজ লেখো…" data-en-placeholder="Write a message…">
+        <button type="submit" data-en="Send">পাঠাও</button>
+      </form>
+    </div>
   </section>
   <button id="leave" type="button" class="quiet" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg><span id="leave-text"></span></button>
   <footer><span id="stats"></span> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>

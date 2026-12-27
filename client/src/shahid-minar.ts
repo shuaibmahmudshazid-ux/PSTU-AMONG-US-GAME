@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap, Pt } from '../../shared/map.ts';
 import { MINAR, minarPose } from '../../shared/shahid-minar.ts';
-import { brickTexture } from './textures.ts';
+import { campusEnvMap, getGatePbrKit } from './pbr.ts';
 
 const RED = 0xd8232a, STEEL = 0xc4cacd;
 
@@ -93,21 +93,9 @@ export function createShahidMinar(map: GameMap): THREE.Group | null {
     rail(-9.2, -5, h - 0.05, z);
   }
 
+  const kit = getGatePbrKit();
   const add = (parts: THREE.BufferGeometry[], material: THREE.Material) => group.add(new THREE.Mesh(mergeGeometries(parts), material));
-  add(bricks, new THREE.MeshLambertMaterial({ map: brickTexture() }));
-
-  // Tall debdaru trees behind the monument.
-  const trees: THREE.BufferGeometry[] = [];
-  [-3.6, -1.5, 0.6, 2.7, 4.8, 6.9].forEach((x, i) => {
-    const h = 6.4 + ((i * 7) % 5) * 0.35, z = -6.6 - (i % 2) * 0.5;
-    solid(new THREE.CylinderGeometry(0.1, 0.13, 1, 6).translate(x, 0.5, z), 0x6e5138);
-    trees.push(
-      new THREE.CylinderGeometry(0.62, 0.85, h * 0.62, 9).translate(x, 0.5 + h * 0.31, z).toNonIndexed(),
-      new THREE.ConeGeometry(0.68, h * 0.42, 9).rotateY(0.4).translate(x, h * 0.8, z).toNonIndexed(),
-    );
-  });
-  trees.forEach((t) => t.computeVertexNormals());
-  add(trees, new THREE.MeshLambertMaterial({ color: 0x3f7a35 }));
-  add(solids, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  add(bricks, kit.terracotta);
+  add(solids, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.22, envMap: campusEnvMap(), envMapIntensity: 0.75 }));
   return group;
 }

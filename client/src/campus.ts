@@ -4,7 +4,9 @@ import {
   BENCHES, CAMPUS_FENCES, EASYBIKES, FLOODLIGHTS, FLOWER_BED, GOALS, LAMPS, MEMORIAL, NORTH_POLES,
 } from '../../shared/campus-props.ts';
 import { Painter } from './paint.ts';
+import { campusEnvMap, getGatePbrKit } from './pbr.ts';
 import { canvasTexture, pstuLogoTexture } from './textures.ts';
+import { BushBatch } from './trees.ts';
 
 const WHITE = 0xf0eee6, STEEL = 0xaeb4b5;
 
@@ -172,154 +174,311 @@ export function createCampusDetails(): THREE.Group {
     }
   });
 
-  { // "অবদান চিহ্ন" (Obodan Chinho) memorial by First Gate: circular brick-clad terrace with front steps, white coping & white marble PSTU stele
+  { // "অবদান চিহ্ন" (Obodan Chinho) memorial by First Gate: exact 1:1 PBR replica of the real monument
     const { at, radius, a } = MEMORIAL;
+    const kit = getGatePbrKit();
+    const envMap = campusEnvMap();
     const obodan = new THREE.Group();
     obodan.position.set(at[0], 0, at[1]);
     obodan.rotation.y = a; // +z faces University Road / First Gate
 
-    // Diagonal orange-terracotta brick tile texture matching Photo 1
-    const tileTex = canvasTexture(256, 256, (g) => {
-      g.fillStyle = '#e8dfd4'; g.fillRect(0, 0, 256, 256); // white mortar lines
-      const tones = ['#b9572a', '#c46030', '#ae4e24', '#bd5a2c'];
-      g.save(); g.translate(128, 128); g.rotate(-0.35); g.translate(-220, -220);
-      for (let row = 0; row < 18; row++) {
+    // 1. Diagonal herringbone terracotta brick tile texture (outer & inner curved bench walls + steps)
+    const diagBrickTex = canvasTexture(256, 256, (g) => {
+      g.fillStyle = '#e6ddd2'; g.fillRect(0, 0, 256, 256); // crisp white mortar
+      const tones = ['#b55330', '#c05b36', '#a84a29', '#bc5733', '#ae4e2c'];
+      g.save(); g.translate(128, 128); g.rotate(-Math.PI / 4); g.translate(-240, -240);
+      for (let row = 0; row < 20; row++) {
         for (let col = 0; col < 10; col++) {
-          g.fillStyle = tones[(row * 3 + col * 5) % 4];
-          g.fillRect(col * 46 + (row % 2 ? 23 : 0) + 2, row * 24 + 2, 42, 20);
+          g.fillStyle = tones[(row * 5 + col * 3) % tones.length];
+          g.fillRect(col * 48 + (row % 2 ? 24 : 0) + 2, row * 22 + 2, 44, 18);
         }
       }
       g.restore();
     });
-    tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
-    tileTex.repeat.set(6, 1.4);
-    const brickMat = new THREE.MeshLambertMaterial({ map: tileTex });
-    const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf0eee8 });
-    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.3, metalness: 0.05 });
+    diagBrickTex.wrapS = diagBrickTex.wrapT = THREE.RepeatWrapping;
+    diagBrickTex.repeat.set(5, 1.4);
 
-    // 1. Curved lower front brick step + circular brick-clad raised platform (y = 0..0.92 m)
-    const lowerStep = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius + 0.45, radius + 0.48, 0.28, 32, 1, false, -1.25, 2.5).translate(0, 0.14, 0),
-      brickMat,
-    );
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius + 0.04, 0.92, 32).translate(0, 0.46, 0), brickMat);
-    const terraceTop = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.12, radius - 0.12, 0.05, 28).translate(0, 0.93, 0), new THREE.MeshLambertMaterial({ color: 0xd8d2c6 }));
-    obodan.add(lowerStep, drum, terraceTop);
+    // 2. Vertical terracotta brick tile texture (outer step riser + inner circular planter drum)
+    const vertBrickTex = canvasTexture(256, 256, (g) => {
+      g.fillStyle = '#e5dcd0'; g.fillRect(0, 0, 256, 256);
+      const tones = ['#b65330', '#bf5b37', '#aa4c2a', '#b95632'];
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 10; col++) {
+          g.fillStyle = tones[(row * 3 + col * 7) % tones.length];
+          g.fillRect(col * 25.6 + 2, row * 64 + 2, 21.6, 60);
+        }
+      }
+    });
+    vertBrickTex.wrapS = vertBrickTex.wrapT = THREE.RepeatWrapping;
+    vertBrickTex.repeat.set(7, 1);
 
-    // Curved white marble coping ring around the rim, leaving an opening in front (+z) for the central steps
-    const copingArc = (startAngle: number, sweep: number) => {
-      const segs = 24, rIn = radius - 0.18, rOut = radius + 0.08;
-      const shape = new THREE.Shape();
+    // 3. Herringbone brick walkway paving texture (recessed inner walkway floor)
+    const floorBrickTex = canvasTexture(256, 256, (g) => {
+      g.fillStyle = '#dfd5c8'; g.fillRect(0, 0, 256, 256);
+      const tones = ['#a94f30', '#b45838', '#9e472a', '#af5333'];
+      const cell = 16;
+      for (let gy = -2; gy < 18; gy++) {
+        for (let gx = -2; gx < 18; gx++) {
+          const horiz = ((gx + gy) & 1) === 0;
+          g.fillStyle = tones[(Math.abs(gx * 3 + gy * 5)) % tones.length];
+          g.fillRect(gx * cell + 1, gy * cell + 1, (horiz ? cell * 2 : cell) - 2, (horiz ? cell : cell * 2) - 2);
+        }
+      }
+    });
+    floorBrickTex.wrapS = floorBrickTex.wrapT = THREE.RepeatWrapping;
+    floorBrickTex.repeat.set(3.5, 3.5);
+
+    // 4. White terrazzo bench coping with scattered small black square marble chips (real photo detail!)
+    const terrazzoTex = canvasTexture(256, 256, (g) => {
+      g.fillStyle = '#edece6'; g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 900; i++) {
+        g.fillStyle = rnd() < 0.5 ? '#d4d3cc66' : '#ffffff66';
+        g.fillRect(rnd() * 256, rnd() * 256, 2, 2);
+      }
+      // Small dark charcoal square chips scattered on the white concrete bench top
+      for (let i = 0; i < 65; i++) {
+        const cx = rnd() * 240, cy = rnd() * 240, sz = 8 + rnd() * 8;
+        g.save(); g.translate(cx, cy); g.rotate(rnd() * 0.4);
+        g.fillStyle = rnd() < 0.7 ? '#22262a' : '#40464c';
+        g.fillRect(-sz / 2, -sz / 2, sz, sz);
+        g.restore();
+      }
+    });
+    terrazzoTex.wrapS = terrazzoTex.wrapT = THREE.RepeatWrapping;
+    terrazzoTex.repeat.set(1.6, 1.6);
+
+    // 5. White veined Carrara marble texture for the stele & sloped base
+    const marbleTex = canvasTexture(256, 256, (g) => {
+      g.fillStyle = '#f2f3f4'; g.fillRect(0, 0, 256, 256);
+      g.strokeStyle = '#aeb4bc55';
+      for (let i = 0; i < 16; i++) {
+        g.lineWidth = 1.5 + rnd() * 4;
+        g.beginPath();
+        let vx = rnd() * 256, vy = 0;
+        g.moveTo(vx, vy);
+        for (let k = 1; k <= 6; k++) { vx += (rnd() - 0.5) * 44; vy = (k / 6) * 256; g.lineTo(vx, vy); }
+        g.stroke();
+      }
+    });
+    marbleTex.wrapS = marbleTex.wrapT = THREE.RepeatWrapping;
+
+    const diagBrickMat = new THREE.MeshStandardMaterial({ map: diagBrickTex, bumpMap: diagBrickTex, bumpScale: 0.04, roughness: 0.72, metalness: 0.04, envMap, envMapIntensity: 0.4 });
+    const vertBrickMat = new THREE.MeshStandardMaterial({ map: vertBrickTex, bumpMap: vertBrickTex, bumpScale: 0.04, roughness: 0.72, metalness: 0.04, envMap, envMapIntensity: 0.4 });
+    const floorBrickMat = new THREE.MeshStandardMaterial({ map: floorBrickTex, bumpMap: floorBrickTex, bumpScale: 0.03, roughness: 0.76, metalness: 0.04, envMap, envMapIntensity: 0.35 });
+    const terrazzoMat = new THREE.MeshStandardMaterial({ map: terrazzoTex, roughness: 0.48, metalness: 0.05, envMap, envMapIntensity: 0.55 });
+    const marbleMat = new THREE.MeshStandardMaterial({ map: marbleTex, roughness: 0.18, metalness: 0.06, envMap, envMapIntensity: 0.95 });
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x356e28, roughness: 0.92, metalness: 0.0 });
+
+    /** Helper to extrude a curved annular arc wall from angle `start` sweeping `sweep` radians (0 = +z front). */
+    const arcWall = (rIn: number, rOut: number, y0: number, y1: number, start: number, sweep: number, mat: THREE.Material) => {
+      const segs = 24, shape = new THREE.Shape();
       for (let i = 0; i <= segs; i++) {
-        const ang = startAngle + (sweep * i) / segs;
+        const ang = start + (sweep * i) / segs;
         const x = Math.sin(ang) * rOut, y = Math.cos(ang) * rOut;
         if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
       }
       for (let i = segs; i >= 0; i--) {
-        const ang = startAngle + (sweep * i) / segs;
+        const ang = start + (sweep * i) / segs;
         shape.lineTo(Math.sin(ang) * rIn, Math.cos(ang) * rIn);
       }
       shape.closePath();
-      const g = new THREE.ExtrudeGeometry(shape, { depth: 0.14, bevelEnabled: false });
+      const g = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false });
       g.rotateX(-Math.PI / 2);
-      g.translate(0, 0.92, 0);
-      return new THREE.Mesh(g, whiteMat);
+      g.translate(0, y0, 0);
+      return new THREE.Mesh(g, mat);
     };
-    obodan.add(copingArc(0.36, Math.PI * 2 - 0.72));
 
-    // Central front brick steps rising into the terrace
-    const stepBox = (w: number, h: number, d: number, y: number, z: number) =>
-      new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(0, y, z), brickMat);
+    const rOut = radius + 0.08;   // 2.68 m outer bench wall radius
+    const rIn = radius - 0.24;    // 2.36 m inner face of bench wall
+    const rStep = radius + 0.52;  // 3.12 m wide front lower curved step
+    const rDrum = 1.48;           // inner circular grass planter drum radius
+
+    // 1. Wide curved front lower brick step (y = 0..0.24 m) + recessed circular herringbone brick courtyard floor (y = 0..0.44 m)
     obodan.add(
-      stepBox(1.75, 0.30, 0.42, 0.43, radius - 0.06),
-      stepBox(1.75, 0.30, 0.42, 0.73, radius - 0.42),
+      arcWall(rIn - 0.1, rStep, 0, 0.24, -1.65, 3.30, vertBrickMat),
+      new THREE.Mesh(new THREE.CylinderGeometry(rIn + 0.04, rIn + 0.06, 0.44, 36).translate(0, 0.22, 0), floorBrickMat),
     );
 
-    // Small white plaque on the left front curve of the brick retaining wall
-    const smallPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.38, 0.04), whiteMat);
-    smallPlaque.position.set(-1.35, 0.56, radius - 0.34);
+    // 2. TWO curved outer bench walls (left wing & right wing — open at front for steps AND open at back toward pond!)
+    const wings: [number, number][] = [
+      [0.34, 1.88],   // right curved wing
+      [-2.22, 1.88],  // left curved wing
+    ];
+    for (const [start, sweep] of wings) {
+      obodan.add(
+        arcWall(rIn, rOut, 0.24, 0.90, start, sweep, diagBrickMat),
+        arcWall(rIn - 0.06, rOut + 0.07, 0.90, 1.04, start - 0.02, sweep + 0.04, terrazzoMat),
+      );
+    }
+
+    // 3. Central front steps rising from lower step (0.24) into recessed courtyard floor (0.44)
+    obodan.add(
+      new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.22, 0.44).translate(0, 0.35, rOut - 0.08), diagBrickMat),
+    );
+
+    // Small white marble inauguration plaque on the LEFT front curved brick wall ("অবদান চিহ্ন · প্রফেসর ড. কাজী রফিকুল ইসলাম")
+    const smallPlaqueTex = canvasTexture(256, 176, (g) => {
+      g.fillStyle = '#f2f3f4'; g.fillRect(0, 0, 256, 176);
+      g.strokeStyle = '#363b40'; g.lineWidth = 4; g.strokeRect(6, 6, 244, 164);
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#181c20';
+      g.font = '700 26px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('অবদান চিহ্ন', 128, 44);
+      g.font = '600 18px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('উদ্বোধন করেন', 128, 78);
+      g.font = '700 19px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('প্রফেসর ড. কাজী রফিকুল ইসলাম', 128, 112);
+      g.fillStyle = '#4a5056'; g.font = '500 14px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('ভাইস-চ্যান্সেলর · পবিপ্রবি', 128, 144);
+    });
+    const smallPlaque = new THREE.Mesh(
+      new THREE.BoxGeometry(0.58, 0.40, 0.035),
+      new THREE.MeshStandardMaterial({ map: smallPlaqueTex, roughness: 0.22, metalness: 0.05, envMap }),
+    );
+    smallPlaque.position.set(-1.38, 0.62, rOut - 0.34);
     smallPlaque.rotation.y = -0.52;
     obodan.add(smallPlaque);
 
-    // 2. White marble monument base with sloped front "PSTU" apron (ExtrudeGeometry)
+    // 4. Inner circular raised vertical-brick planter drum filled with lush green grass
+    obodan.add(
+      new THREE.Mesh(new THREE.CylinderGeometry(rDrum, rDrum + 0.03, 0.56, 36).translate(0, 0.72, 0), vertBrickMat),
+      new THREE.Mesh(new THREE.CylinderGeometry(rDrum - 0.14, rDrum - 0.14, 0.06, 32).translate(0, 0.99, 0), grassMat),
+      // Green grass pockets on left & right sides inside the outer wings
+      arcWall(rDrum + 0.06, rIn - 0.06, 0.44, 0.49, 1.05, 1.15, grassMat),
+      arcWall(rDrum + 0.06, rIn - 0.06, 0.44, 0.49, -2.20, 1.15, grassMat),
+    );
+
+    // 5. White veined marble base with sloped front apron + lush GREEN GRASS "P S T U" letters!
     const baseShape = new THREE.Shape();
-    baseShape.moveTo(-0.55, 0);
-    baseShape.lineTo(0.85, 0);
-    baseShape.lineTo(0.45, 0.56);
-    baseShape.lineTo(-0.55, 0.56);
+    baseShape.moveTo(-0.48, 0);
+    baseShape.lineTo(0.84, 0);
+    baseShape.lineTo(0.84, 0.16);
+    baseShape.lineTo(0.42, 0.58);
+    baseShape.lineTo(-0.48, 0.58);
     baseShape.closePath();
-    const baseGeo = new THREE.ExtrudeGeometry(baseShape, { depth: 2.24, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 });
+    const baseGeo = new THREE.ExtrudeGeometry(baseShape, { depth: 2.16, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2 });
     baseGeo.rotateY(-Math.PI / 2);
-    baseGeo.translate(1.12, 0.94, 0);
+    baseGeo.translate(1.08, 1.00, 0);
     obodan.add(new THREE.Mesh(baseGeo, marbleMat));
 
-    // "PSTU" raised bronze-dark lettering painted onto the sloped marble apron
+    // Sloped marble apron face with lush green grass-filled "P S T U" letters (exact match to real Photo 2!)
     const pstuTex = canvasTexture(512, 160, (g) => {
-      g.fillStyle = '#f2f0ea'; g.fillRect(0, 0, 512, 160);
+      g.fillStyle = '#f2f3f5'; g.fillRect(0, 0, 512, 160);
+      // Subtle marble veins
+      g.strokeStyle = '#c0c6ce55'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(40, 0); g.lineTo(95, 160); g.moveTo(310, 0); g.lineTo(260, 160); g.stroke();
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = '#4a3d28'; g.font = '900 116px "Arial Black", Arial, sans-serif';
+      // Recessed shadow under turf letters
+      g.fillStyle = '#1f3e16'; g.font = '900 116px "Arial Black", Arial, sans-serif';
+      g.fillText('P S T U', 258, 90);
+      // Lush green grass/turf fill inside the letters
+      const turf = g.createLinearGradient(0, 30, 0, 130);
+      turf.addColorStop(0, '#5a9436');
+      turf.addColorStop(0.5, '#417624');
+      turf.addColorStop(1, '#2f5b1a');
+      g.fillStyle = turf;
       g.fillText('P S T U', 256, 86);
     });
-    const apronPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.16, 0.62), new THREE.MeshLambertMaterial({ map: pstuTex }));
-    apronPlane.position.set(0, 1.24, 0.70);
-    apronPlane.rotation.x = -0.62;
+    const apronPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.08, 0.54),
+      new THREE.MeshStandardMaterial({ map: pstuTex, roughness: 0.28, metalness: 0.04, envMap, envMapIntensity: 0.75 }),
+    );
+    apronPlane.position.set(0, 1.40, 0.675);
+    apronPlane.rotation.x = -0.785;
     obodan.add(apronPlane);
 
-    // Horizontal black granite band + upper white marble stele tablet
-    obodan.add(new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.14, 0.58).translate(0, 1.56, 0.12), new THREE.MeshLambertMaterial({ color: 0x16181c })));
-    obodan.add(new THREE.Mesh(new THREE.BoxGeometry(2.22, 1.26, 0.50).translate(0, 2.26, 0.06), marbleMat));
+    // Thin polished black granite horizontal band + upper white veined marble stele tablet
+    obodan.add(
+      new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.12, 0.50).translate(0, 1.64, 0.06), kit.granite),
+      new THREE.Mesh(new THREE.BoxGeometry(2.20, 1.24, 0.44).translate(0, 2.32, 0.04), marbleMat),
+    );
 
-    // Upper marble tablet front face: "অবদান চিহ্ন" (red) + "পটুয়াখালী বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়" (teal) + two framed plaques flanking the PSTU logo
+    // Upper veined marble stele front face matching exact real-photo typography & dark slate ink
     const steleTex = canvasTexture(1024, 580, (g) => {
-      g.fillStyle = '#f3f1eb'; g.fillRect(0, 0, 1024, 580);
-      g.strokeStyle = '#d4d0c4'; g.lineWidth = 8; g.strokeRect(10, 10, 1004, 560);
+      g.fillStyle = '#f2f3f5'; g.fillRect(0, 0, 1024, 580);
+      // Soft grey Carrara marble veining
+      g.strokeStyle = '#b4bcc660';
+      for (let i = 0; i < 14; i++) {
+        g.lineWidth = 4 + (i % 3) * 4;
+        g.beginPath();
+        g.moveTo((i * 89) % 1024, 0);
+        g.bezierCurveTo((i * 131) % 1024, 190, ((i + 3) * 113) % 1024, 380, ((i + 5) * 97) % 1024, 580);
+        g.stroke();
+      }
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = '#9c2420'; g.font = '700 62px "Noto Sans Bengali", "Nirmala UI", sans-serif';
-      g.fillText('অবদান চিহ্ন', 512, 84);
-      g.fillStyle = '#265c58'; g.font = '700 50px "Noto Sans Bengali", "Nirmala UI", sans-serif';
-      g.fillText('পটুয়াখালী বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়', 512, 166);
-      // Left & right framed heritage plaques
-      for (const [px, title] of [[48, 'পটুয়াখালী কৃষি কলেজ'], [646, 'প্রতিষ্ঠা ও অবদান']] as const) {
-        g.fillStyle = '#faf9f5'; g.fillRect(px, 224, 330, 290);
-        g.strokeStyle = '#2d3236'; g.lineWidth = 5; g.strokeRect(px, 224, 330, 290);
-        g.fillStyle = '#24292e'; g.font = '700 28px "Noto Sans Bengali", "Nirmala UI", sans-serif';
-        g.fillText(title, px + 165, 272);
-        g.fillStyle = '#6c7278';
-        for (let row = 0; row < 5; row++) g.fillRect(px + 34, 316 + row * 34, 262 - (row % 2) * 32, 10);
+      g.fillStyle = '#2d343a'; g.font = '600 22px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('বিসমিল্লাহির রাহমানির রাহিম', 512, 34);
+      g.fillStyle = '#1d242a'; g.font = '700 60px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('অবদান চিহ্ন', 512, 92);
+      g.fillStyle = '#182026'; g.font = '700 50px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('পটুয়াখালী বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়', 512, 168);
+      // Left & right framed heritage plaques flanking the central PSTU crest
+      for (const [px, title] of [[44, 'পটুয়াখালী কৃষি কলেজ'], [648, 'ভিত্তিপ্রস্তর ও প্রতিষ্ঠা']] as const) {
+        g.fillStyle = '#f8f9faee'; g.fillRect(px, 224, 332, 296);
+        g.strokeStyle = '#23282e'; g.lineWidth = 5; g.strokeRect(px, 224, 332, 296);
+        g.fillStyle = '#181e24'; g.font = '700 28px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+        g.fillText(title, px + 166, 272);
+        g.fillStyle = '#525960';
+        for (let row = 0; row < 5; row++) g.fillRect(px + 34, 316 + row * 34, 264 - (row % 2) * 36, 9);
       }
     });
-    const steleFace = new THREE.Mesh(new THREE.PlaneGeometry(2.16, 1.22).translate(0, 2.26, 0.32), new THREE.MeshLambertMaterial({ map: steleTex }));
-    // Real crisp PSTU PNG logo centered between the two plaques on the upper stele
+    const steleFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.14, 1.20).translate(0, 2.32, 0.268),
+      new THREE.MeshStandardMaterial({ map: steleTex, roughness: 0.20, metalness: 0.05, envMap, envMapIntensity: 0.9 }),
+    );
     const steleLogo = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.46, 0.50).translate(0, 2.04, 0.332),
-      new THREE.MeshLambertMaterial({ map: pstuLogoTexture(), transparent: true, alphaTest: 0.08 }),
+      new THREE.PlaneGeometry(0.46, 0.50).translate(0, 2.12, 0.28),
+      new THREE.MeshStandardMaterial({ map: pstuLogoTexture(), transparent: true, alphaTest: 0.08, roughness: 0.25 }),
     );
     obodan.add(steleFace, steleLogo);
 
+    // 6. Iconic campus speed-limit sign ("সর্বোচ্চ গতিসীমা ১৫ কিঃমিঃ") standing right beside the monument (Photo 1 detail!)
+    const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.55, 8).translate(3.45, 0.775, 0.9), kit.steel);
+    const speedTex = canvasTexture(256, 220, (g) => {
+      g.fillStyle = '#f6f5f0'; g.fillRect(0, 0, 256, 220);
+      g.strokeStyle = '#c83428'; g.lineWidth = 14;
+      g.beginPath(); g.arc(128, 110, 92, 0, Math.PI * 2); g.stroke();
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1b2024';
+      g.font = '700 24px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('সর্বোচ্চ গতিসীমা', 128, 68);
+      g.font = '900 66px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('১৫', 128, 118);
+      g.font = '700 22px "Noto Sans Bengali", "Nirmala UI", sans-serif';
+      g.fillText('কিঃমিঃ', 128, 164);
+    });
+    const speedSign = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.64, 0.035).translate(3.45, 1.68, 0.9),
+      new THREE.MeshStandardMaterial({ map: speedTex, roughness: 0.35, metalness: 0.1, envMap }),
+    );
+    obodan.add(signPole, speedSign);
+
     group.add(obodan);
   }
+  const bushes = new BushBatch();
   { // Oval flower bed in the garden of Sher e Bangla Hall
     const { at, rx, rz } = FLOWER_BED;
     p.at(at[0], at[1]);
     p.add(new THREE.CylinderGeometry(1, 1, 0.35, 28).scale(rx, 1, rz).translate(0, 0.175, 0), 0x9a5a4a);
     p.add(new THREE.CylinderGeometry(1, 1, 0.37, 28).scale(rx - 0.3, 1, rz - 0.3).translate(0, 0.19, 0), 0x5a4634);
-    for (let i = 0; i < 70; i++) {
-      const t = rnd() * 6.28, r = Math.sqrt(rnd()) * 0.88, x = Math.cos(t) * rx * r, z = Math.sin(t) * rz * r;
-      p.ball(x, 0.5, z, 0.24, 0x4c8a3a); p.ball(x, 0.76, z, 0.1, [0xf0a020, 0xf0c93a, 0xd8352c][i % 3]);
+    for (let i = 0; i < 60; i++) {
+      const t = rnd() * 6.28, r = Math.sqrt(rnd()) * 0.88, x = at[0] + Math.cos(t) * rx * r, z = at[1] + Math.sin(t) * rz * r;
+      bushes.bush(x, 0.52, z, 0.32, 0x3d7c30, 3);
+      bushes.bush(x, 0.78, z, 0.15, [0xf0a020, 0xf0c93a, 0xd8352c][i % 3], 2);
     }
   }
   /** Clipped or leafy hedge along a line. */
   const hedge = (a: Pt, b: Pt, colors: number[], size: number) => {
     const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / (size * 1.1));
     for (let k = 0; k <= n; k++) {
-      p.at(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, rnd() * 6);
-      p.ball(0, size * 0.6, 0, size * (0.8 + rnd() * 0.35), colors[Math.floor(rnd() * colors.length)]);
+      const x = a[0] + ((b[0] - a[0]) * k) / n, z = a[1] + ((b[1] - a[1]) * k) / n;
+      bushes.bush(x, size * 0.65, z, size * (0.85 + rnd() * 0.3), colors[Math.floor(rnd() * colors.length)], 4);
     }
   };
   const croton = [0x5f7a2a, 0x8a7a2a, 0xb08a2c, 0x4c6f2c, 0x9a4a2a];
   hedge([-181, 26.7], [-112, 34.2], croton, 0.65); hedge([-90, 36.2], [-52, 40], croton, 0.65); // garden edge north of Nil Komol
   for (const x of [507.6, 514.4]) hedge([x, -20], [x, -62], [0x7a3358, 0x8a3f64, 0x5f2a48], 0.42); // purple hedges, Keramat Ali Hall
   hedge([-318, -108.4], [-246, -97.2], [0x4f8a38, 0x5c9640], 0.35);
+  const bushMesh = bushes.mesh();
+  if (bushMesh) group.add(bushMesh);
 
   // Poles and wires on the road north of Nil Komol
   NORTH_POLES.forEach(([x, z], i) => {

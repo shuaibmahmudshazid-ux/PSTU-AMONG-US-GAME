@@ -29,6 +29,19 @@ export class Lobby {
     this.code.value = cleanCode(new URLSearchParams(location.search).get('room') ?? '');
     this.code.addEventListener('input', () => { this.code.value = cleanCode(this.code.value); });
     $('create').addEventListener('click', () => this.go((name) => net.create(name, wardrobe.look)));
+    $('tour-create').addEventListener('click', () => this.go((name) => net.createTour(name, wardrobe.look)));
+    $('tour-copy').addEventListener('click', async () => {
+      const link = `${location.origin}${location.pathname}?room=${net.room?.roomId}`;
+      let text = tr('কপি হয়েছে', 'Copied');
+      try { await navigator.clipboard.writeText(link); } catch { text = link; }
+      $('tour-copy').textContent = text;
+      setTimeout(() => { $('tour-copy').textContent = tr('লিংক কপি', 'Copy link'); }, 3500);
+    });
+    $('tour-chat-toggle').addEventListener('click', () => {
+      const body = $('tour-chat-body');
+      body.hidden = !body.hidden;
+      $('tour-chat-toggle').textContent = body.hidden ? '+' : '–';
+    });
     $('join-form').addEventListener('submit', (e) => {
       e.preventDefault();
       if (this.code.value.length !== 4) { net.error = tr('৪ অক্ষরের কোড দাও।', 'Enter the 4 letter code.'); this.draw(); this.code.focus(); return; }
@@ -100,8 +113,11 @@ export class Lobby {
     this.busy = false; this.draw();
   }
 
-  /** True while the player may walk around. */
-  get walking() { return this.solo || (!!this.net.room && !this.net.lost && !this.net.still); }
+  /** True while the player may walk around (paused while typing in tour text chat). */
+  get walking() {
+    if (document.activeElement === $('tour-chat-text')) return false;
+    return this.solo || (!!this.net.room && !this.net.lost && !this.net.still);
+  }
 
   draw() {
     const { net } = this, s = net.state, inRoom = !!net.room && !!s?.players, phase = inRoom ? s!.phase : '';
@@ -112,14 +128,21 @@ export class Lobby {
     this.remember(inRoom || this.solo);
     $('home').hidden = inRoom || this.solo;
     $('room').hidden = phase !== 'lobby';
-    $('hud').hidden = !(this.solo || phase === 'playing');
+    $('hud').hidden = !(this.solo || phase === 'playing' || phase === 'tour');
+    $('tour-bar').hidden = phase !== 'tour';
+    $('tour-chat').hidden = phase !== 'tour';
+    if (phase === 'tour' && net.room) {
+      const online = [...net.players.values()].filter((p) => p.online).length;
+      $('tour-info').textContent = `${tr('একসাথে ঘুরছ', 'Exploring together')} · ${tr('কোড', 'Code')}: ${net.room.roomId} · ${num(tr(`${online} জন`, `${online} online`))}`;
+    }
     $('count').hidden = phase !== 'countdown';
     $('lost').hidden = !net.lost;
     $('error').textContent = net.error;
     $('error').hidden = !net.error;
-    for (const id of ['create', 'join']) $<HTMLButtonElement>(id).disabled = this.busy;
-    $('create').textContent = this.busy && net.waking ? tr('সার্ভার জাগছে, ১ মিনিট লাগতে পারে…', 'Waking the server, up to a minute…') : this.busy ? tr('অপেক্ষা করো…', 'Please wait…') : tr('নতুন রুম খোলো', 'Create a room');
-    $('create').hidden = $('join-form').hidden = !this.login.ready;
+    for (const id of ['create', 'join', 'tour-create']) $<HTMLButtonElement>(id).disabled = this.busy;
+    $('create').textContent = this.busy && net.waking ? tr('সার্ভার জাগছে, ১ মিনিট লাগতে পারে…', 'Waking the server, up to a minute…') : this.busy ? tr('অপেক্ষা করো…', 'Please wait…') : tr('নতুন গেম রুম', 'Create game room');
+    $('create').hidden = $('join-form').hidden = $('tour-create').hidden = !this.login.ready;
+    $('sec-game').hidden = !this.login.ready;
     $('login').hidden = this.login.ready;
     $('google-in').hidden = !this.login.signedIn;
     $('card-stamp').textContent = this.login.signedIn ? 'VERIFIED' : 'GUEST'; $('card-stamp').classList.toggle('good', this.login.signedIn);
@@ -135,8 +158,8 @@ export class Lobby {
       : problem === 'domain' ? tr('এই ঠিকানা থেকে লগইন এখনো চালু হয়নি।', 'Sign-in is not enabled for this address yet.')
       : problem ? tr('লগইন হয়নি। আবার চেষ্টা করো।', 'The login did not work. Try again.')
       : tr('অনলাইনে খেলতে লগইন করো।', 'Sign in to play online.');
-    $('sound-solo').hidden = !this.solo;
-    if (inRoom) $('sound-panel').hidden = true;
+    $('sound-solo').hidden = !(this.solo || phase === 'tour');
+    if (inRoom && phase !== 'tour') $('sound-panel').hidden = true;
     $('leave').hidden = !this.solo && !inRoom;
     const back = this.solo ? tr('হোমপেজ', 'Homepage') : tr('রুম ছাড়ো', 'Leave room');
     $('leave-text').textContent = back;

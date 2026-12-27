@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { campusEnvMap } from './pbr.ts';
 
 type R = [number, number];
 /** Collects simple coloured shapes into one mesh. `at` moves and turns everything painted after it. */
@@ -39,6 +40,8 @@ export class Painter {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3));
     g.computeVertexNormals();
-    return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    return new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+      vertexColors: true, side: THREE.DoubleSide, roughness: 0.66, metalness: 0.08, envMap: campusEnvMap(), envMapIntensity: 0.45,
+    }));
   }
 }

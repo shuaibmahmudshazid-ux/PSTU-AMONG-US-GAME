@@ -3,6 +3,8 @@ import { CANOPY, FRONT, LIBRARY, LIBRARY_AT, onLibrary, PATH, PIERS, POTS } from
 import * as THREE from 'three';
 import type { Building, Pt } from '../../shared/map.ts';
 import { canvasTexture } from './textures.ts';
+import { campusEnvMap, getGatePbrKit } from './pbr.ts';
+import { BushBatch } from './trees.ts';
 
 export interface Style {
   /** Paints one bay (about 3.2 m) by one floor (3.2 m) on a 512 x 512 canvas. */
@@ -254,16 +256,7 @@ export function createDetails(roofOf: (id: string) => number): THREE.Group {
   const tank = (x: number, z: number, y: number, w: number, d: number, hex: number, h = 2.4) =>
     paint(box([-w / 2, w / 2], [0, h], [-d / 2, d / 2]), hex, new THREE.Matrix4().setPosition(x, y, z));
 
-  { // Administrative Building: golden porch
-    const f = front([-233.6, 109.6], [1, -0.05]);
-    f.door(4.4, 2.9);
-    f.solid([-4.3, 4.3], [3.1, 4.2], [0, 5.4], 0xd9ad3c);
-    f.solid([-4.35, 4.35], [3.55, 3.65], [0, 5.45], 0xf2d273);
-    for (const u of [-3.9, 3.9]) for (const v of [2.4, 5]) f.solid([u - 0.3, u + 0.3], [0, 3.1], [v - 0.3, v + 0.3], 0xd9ad3c);
-    f.solid([-4.3, -3], [0, 1.1], [0.2, 2], 0xf0eee6); f.solid([3, 4.3], [0, 1.1], [0.2, 2], 0xf0eee6);
-    f.solid([-2.8, 2.8], [4.2, 5.2], [5, 5.15], 0x1f8a7c);
-    f.sign('প্রশাসনিক ভবন', 5.5, 0.95, 0, 4.7, 5.17, '#ffffff', '#1f8a7c');
-  }
+  // Administrative Building golden porch & courtyard are now rendered by bespoke PBR admin-building.ts.
   { // Central Library: canopy, gate and window in the folded front (the brick walls come with the building)
     const f = front(LIBRARY_AT, [-1, 0]), tan = 0xd29c74, dark = 0x1b1d1f;
     f.prism(PATH, [0, 0.05], 0xc3bcac);
@@ -285,29 +278,81 @@ export function createDetails(roofOf: (id: string) => number): THREE.Group {
     const a = onLibrary(CANOPY[1]), b = onLibrary(CANOPY[2]), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const face = front([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [-(b[1] - a[1]) / len, (b[0] - a[0]) / len]);
     face.sign('CENTRAL LIBRARY', len * 0.98, 1.15, 0, 4.12, 0.03, '#24382f', undefined, undefined, 'Arial, sans-serif');
-    // Painted flower pots at the path.
+    // Painted flower pots at the path with lush leafy shrubs.
+    const libBushes = new BushBatch();
     for (const [x, z] of POTS) {
       const drum = (r0: number, r1: number, y0: number, y1: number, hex: number) => paint(new THREE.CylinderGeometry(r1, r0, y1 - y0, 14).translate(x, (y0 + y1) / 2, z), hex);
       drum(0.2, 0.32, 0, 0.3, 0xb5352c); drum(0.32, 0.42, 0.3, 0.45, 0xe0b53a); drum(0.42, 0.47, 0.45, 0.58, 0x2f7d46); drum(0.47, 0.5, 0.58, 0.68, 0xb5352c);
-      paint(new THREE.IcosahedronGeometry(0.45, 1).scale(1, 0.8, 1).translate(x, 0.95, z), 0x4c8a3a);
+      libBushes.bush(x, 1.02, z, 0.52, 0x3d7c30, 6);
     }
+    const libBushMesh = libBushes.mesh();
+    if (libBushMesh) group.add(libBushMesh);
     tank(-163.5, -84, roofOf(LIBRARY), 4, 4.5, CONCRETE, 2.6); // stair house
   }
-  { // Fisheries / NFS: folded tan front, round canopy with the hilsa, red hip roof
+  { // Fisheries / NFS: curved cream canopy with "FACULTY OF FISHERIES AND NFS" + chrome Hilsa statue + soffit lights (Video 1!)
     const y = roofOf(FISH), f = front([-188.4, -10.9], [-1, 0]);
+    const kit = getGatePbrKit();
     f.door(2.6, 2.7, 0.5);
-    paint(new THREE.CylinderGeometry(3.1, 3.1, 0.55, 32).translate(-188.4, 3.35, -10.9), 0xc08a4e);
-    paint(new THREE.SphereGeometry(1, 14, 8).scale(0.12, 0.32, 1.15).translate(-191.2, 4.3, -10.9), 0xb9c3c8);
-    paint(new THREE.ConeGeometry(0.4, 0.6, 4).scale(0.25, 1, 1).rotateX(Math.PI / 2).translate(-191.2, 4.3, -12.1), 0xb9c3c8);
-    const s = front([-189.94, -2.58], [-0.848, 0.53]);
-    s.sign('FACULTY OF NUTRITION AND FOOD SCIENCE', 5.6, 0.42, 0, 9.6, 0.15, '#33241a', undefined, undefined, 'Arial, sans-serif');
-    s.sign('FACULTY OF FISHERIES', 4.6, 0.5, 0, 3.2, 0.15, '#33241a', undefined, undefined, 'Arial, sans-serif');
+    // Curved cream canopy + dark collapsible gate & glowing interior sign
+    paint(new THREE.CylinderGeometry(3.15, 3.15, 0.62, 36).translate(-188.4, 3.32, -10.9), 0xe6e0d2);
+    // Curved front signboard reading "FACULTY OF FISHERIES AND NFS" wrapped around the west arc of the canopy
+    const fishArcTex = canvasTexture(1024, 140, (g) => {
+      g.fillStyle = '#e8e2d4'; g.fillRect(0, 0, 1024, 140);
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '800 54px Arial, sans-serif';
+      g.fillStyle = '#2a221c'; g.fillText('FACULTY OF FISHERIES AND NFS', 515, 74);
+      g.fillStyle = '#d4dbe0'; g.fillText('FACULTY OF FISHERIES AND NFS', 512, 71);
+    });
+    const arcMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.18, 3.18, 0.56, 32, 1, true, -Math.PI * 0.92, Math.PI * 0.84).translate(-188.4, 3.32, -10.9),
+      new THREE.MeshStandardMaterial({ map: fishArcTex, roughness: 0.35, metalness: 0.25, envMap: campusEnvMap() }),
+    );
+    group.add(arcMesh);
+    // Glowing LED soffit lights under the curved canopy + white light bar behind the Hilsa statue
+    for (const dz of [-1.2, 0, 1.2]) {
+      group.add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 10).translate(-190.6, 2.99, -10.9 + dz), kit.warmLight));
+    }
+    group.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 2.4).translate(-188.9, 5.15, -10.9), kit.warmLight));
+    // Gleaming chrome-metallic sculpted Hilsa (ইলিশ) fish statue on pedestal atop the canopy!
+    const hilsa = new THREE.Group();
+    hilsa.position.set(-190.9, 4.35, -10.9);
+    const chrome = kit.steel;
+    hilsa.add(
+      new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12).scale(0.16, 0.36, 1.28), chrome), // streamlined body
+      new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.72, 4).scale(0.22, 1, 1).rotateX(Math.PI / 2).translate(0, 0, -1.38), chrome), // forked tail
+      new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.42, 4).scale(0.25, 1, 1.3).rotateX(-0.35).translate(0, 0.36, -0.1), chrome), // dorsal fin
+      new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.65, 8).translate(0, -0.45, 0), kit.darkMetal), // mounting stand
+    );
+    group.add(hilsa);
     hipRoof(-183.5, -10.5, y, 6.5, 0xe3e1d8, 0xb8513c);
   }
-  { // CSE & BA
+  { // CSE & BA: illuminated white "IT" entrance canopy + glowing warm foyer + tiled pillars (Video 3, 00:10-00:14!)
     const y = roofOf(CSE), f = front([-179.8, -63.6], [-1, 0]);
-    f.door(3, 2.7); f.canopy(6, 3, 0.7, 2.4, 0xdedbd0, 0xd39a5c);
-    f.sign('FACULTY OF CSE', 5.4, 0.6, 0, 3.35, 2.43, '#1d3f8f', '#f3f1e8', undefined, 'Arial, sans-serif');
+    const kit = getGatePbrKit();
+    f.door(3.4, 2.8);
+    // White tiled entrance canopy & columns
+    f.canopy(7.2, 3.0, 0.85, 2.8, 0xf2f4f6, 0xe8eaec);
+    const itSignTex = canvasTexture(1024, 150, (g) => {
+      g.fillStyle = '#f6f8fa'; g.fillRect(0, 0, 1024, 150);
+      // Blue geometric cube icon + bold blue "IT" (exact match to Video 3!)
+      g.fillStyle = '#1d4d8f';
+      g.fillRect(36, 30, 76, 86);
+      g.fillStyle = '#ffffff'; g.fillRect(54, 48, 40, 50);
+      g.fillStyle = '#1d4d8f';
+      g.font = '900 84px Arial, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left';
+      g.fillText('IT', 132, 78);
+      g.fillStyle = '#2c3a4a'; g.font = '700 44px Arial, sans-serif';
+      g.fillText('FACULTY OF CSE · PSTU', 260, 78);
+    });
+    const itSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.0, 0.82).rotateY(-Math.PI / 2).translate(-182.63, 3.43, -63.6),
+      new THREE.MeshStandardMaterial({ map: itSignTex, emissive: 0xdceeff, emissiveIntensity: 0.45, roughness: 0.25 }),
+    );
+    group.add(itSign);
+    // Warm glowing foyer soffit lights under the IT canopy
+    for (const dz of [-1.6, 0, 1.6]) {
+      group.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 10).translate(-181.2, 2.98, -63.6 + dz), kit.warmLight));
+    }
     hipRoof(-181, -39.5, y, 6, 0xe3e1d8, 0xb8513c);
   }
   { // Agriculture Faculty: the main entrance faces the bridge
@@ -360,6 +405,149 @@ export function createDetails(roofOf: (id: string) => number): THREE.Group {
     tri(0xe3e6e7, v(nw, 0), v(sw, 0), v(w, 2.4)); tri(0xe3e6e7, v(ne, 0), v(e, 2.4), v(se, 0));
     const a = Math.atan2(-(e[1] - w[1]), e[0] - w[0]), len = Math.hypot(e[0] - w[0], e[1] - w[1]), c = mid(w, e);
     paint(new THREE.BoxGeometry(len, 0.12, 0.7), 0xc8423a, new THREE.Matrix4().makeRotationY(a).setPosition(c[0], y + 2.42, c[1]));
+
+    // TSC South-East Corner Mural ("চির উন্নত মম শির"), PVC downpipe, purple-green shrub bed, east veranda & "T S C" canopy (Photo 2 & 3!)
+    const seCorner: Pt = [-200.97, -48.83];
+    const sWall = front([-204.2, -49.19], [-0.111, 0.994]); // south wall facing Health Care Centre
+    // White plaster cover over the ground-floor window bay so the black mural sits cleanly on solid white plaster (like Photo 3!)
+    sWall.solid([-3.25, 3.25], [0.46, 3.85], [0, 0.05], 0xeaecee);
+    sWall.solid([-3.25, 3.25], [0, 0.46], [0, 0.07], 0x26292e); // dark charcoal base plinth
+    // Black-and-white hand-painted Bangla revolutionary mural ("চির উন্নত মম শির")
+    const muralTex = canvasTexture(1024, 520, (g) => {
+      g.fillStyle = '#141518'; g.fillRect(0, 0, 1024, 520);
+      // Subtle weathered wall texture & chalky scuffs
+      g.fillStyle = '#ffffff0a';
+      for (let i = 0; i < 420; i++) g.fillRect((i * 197) % 1024, (i * 97) % 520, 4, 3);
+      g.fillStyle = '#d4d6d833';
+      g.fillRect(884, 415, 28, 36); g.fillRect(840, 468, 36, 26);
+
+      // Central stylized grey outstretched-arms silhouette & white flame halo
+      g.fillStyle = '#7e8286';
+      g.beginPath();
+      g.moveTo(492, 118); g.quadraticCurveTo(455, 195, 310, 165); g.lineTo(314, 184);
+      g.quadraticCurveTo(440, 224, 466, 278); g.lineTo(548, 278);
+      g.quadraticCurveTo(574, 224, 700, 184); g.lineTo(696, 165);
+      g.quadraticCurveTo(555, 195, 522, 118); g.closePath(); g.fill();
+      // White stylized flame outline above center
+      g.strokeStyle = '#f4f4f2'; g.lineWidth = 10; g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(456, 212); g.quadraticCurveTo(432, 118, 492, 34);
+      g.quadraticCurveTo(476, 98, 512, 128); g.quadraticCurveTo(548, 98, 532, 34);
+      g.quadraticCurveTo(592, 118, 568, 212); g.stroke();
+
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f5f6f7';
+      // Top flanking lines
+      g.font = `700 34px ${BANGLA}`;
+      g.fillText('জান দেবো', 385, 68);
+      g.fillText('জুলাই দেবো না', 642, 66);
+      // Center heroic calligraphy ("বল বীর / চির উন্নত / মম শির")
+      g.font = `700 32px ${BANGLA}`;
+      g.fillText('বল', 510, 128); g.fillText('বীর', 510, 162);
+      g.font = `900 84px ${BANGLA}`;
+      g.fillText('চির উন্নত', 512, 244);
+      g.fillText('মম শির', 512, 336);
+      // Bottom bold headline
+      g.font = `700 44px ${BANGLA}`;
+      g.fillText('চির বিপ্লবী শহীদ ওসমান হাদিদের', 512, 412);
+      g.font = `700 40px ${BANGLA}`;
+      g.fillText('চির উন্নত শিরই', 625, 454);
+      g.fillText('নতুন বাংলাদেশের শক্তি', 506, 492);
+
+      // Left graffiti & poetry column
+      g.textAlign = 'left';
+      g.font = `600 22px Arial, sans-serif`;
+      g.fillText('#JusticeForHadi', 64, 62);
+      g.fillText('#WeAreHadi', 64, 88);
+      g.fillText('#Saluting_Our_Cultural_Hero', 64, 114);
+      g.font = `700 36px ${BANGLA}`;
+      g.fillText('দিল্লি না ঢাকা', 48, 156);
+      g.fillText('ঢাকা ঢাকা', 136, 192);
+      g.font = `500 18px ${BANGLA}`;
+      g.fillText('যিনি বিপ্লবী, যিনি সংগ্রামী, তাঁর মৃত্যুটা হবে', 34, 232);
+      g.fillText('একটা সংগ্রামের মধ্য দিয়ে—একটা গ্লোরির মৃত্যু।', 34, 256);
+      g.fillText('“অনন্ত মহাকালে মোর যাত্রা, অসীম মহাকাশের অন্তে”', 32, 304);
+      g.font = `600 22px ${BANGLA}`;
+      g.fillText('দাসত্ব যে জমিনের নিশ্চল নিয়তি', 58, 350);
+      g.fillText('লড়াই সেখানে সর্বোত্তম ইবাদত', 82, 378);
+
+      // Right graffiti & poetry column
+      g.textAlign = 'right';
+      g.font = `600 16px Arial, sans-serif`;
+      g.fillText('#FREE PALESTINE', 958, 32);
+      g.font = `700 30px ${BANGLA}`;
+      g.fillText('তুমি কে আমি কে', 974, 68);
+      g.fillText('হাদি  হাদি', 956, 102);
+      g.font = `600 26px ${BANGLA}`;
+      g.fillText('গোলামী না আজাদী', 820, 108);
+      g.fillText('আজাদী আজাদী', 842, 134);
+      g.font = `500 18px ${BANGLA}`;
+      g.fillText('যারা আল্লাহর পথে নিহত হয়, তাদেরকে মৃত বলো না', 964, 178);
+      g.fillText('বরং তারা জীবিত; কিন্তু তোমরা অনুভব করতে পার না', 974, 204);
+      g.font = `700 28px ${BANGLA}`;
+      g.fillText('আপস না সংগ্রাম', 962, 326);
+      g.fillText('সংগ্রাম সংগ্রাম', 968, 360);
+      g.font = `600 22px ${BANGLA}`;
+      g.fillText('পবিপ্রবি', 944, 466);
+    });
+    const muralMat = new THREE.MeshStandardMaterial({
+      map: muralTex, roughness: 0.78, metalness: 0.04, envMap: campusEnvMap(), envMapIntensity: 0.25,
+    });
+    const muralMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.65, 2.86).translate(0, 2.22, 0.075), muralMat);
+    muralMesh.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(-0.111, 0.994)).setPosition(-204.2, 0, -49.19));
+    group.add(muralMesh);
+
+    // White PVC rainwater downpipe at the exact southeast corner (Photo 3!)
+    const kit = getGatePbrKit();
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, roofOf(TSC), 10).translate(seCorner[0] + 0.08, roofOf(TSC) / 2, seCorner[1] + 0.08), kit.plasterWhite);
+    group.add(pipe);
+
+    // Lush dark-purple/green ornamental shrub bed + bright yellow-green agave crown right in front of the mural (Photo 3!)
+    const tscBushes = new BushBatch();
+    const bedX = -204.1, bedZ = -46.8;
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2;
+      const r = 0.65 + (i % 3) * 0.48;
+      const bx = bedX + Math.cos(ang) * r * 1.45, bz = bedZ + Math.sin(ang) * r * 0.85;
+      tscBushes.bush(bx, 0.36, bz, 0.42, i % 2 === 0 ? 0x3b2a34 : 0x2b4a2c, 4);
+    }
+    // Bright yellow-green spiky center agave/yucca crown
+    tscBushes.bush(bedX, 0.68, bedZ, 0.46, 0xb8cc44, 6);
+    const tscBushMesh = tscBushes.mesh();
+    if (tscBushMesh) group.add(tscBushMesh);
+
+    // East wall veranda step, red crate, blue water packs, & clean projecting "T S C" canopy sign (Photo 3!)
+    const eWall = front([-199.6, -60.0], [0.993, 0.122]);
+    // Raised tiled veranda along east side from southeast corner northwards
+    eWall.solid([-11.2, 3.0], [0, 0.28], [0, 1.35], 0x9c6b58);
+    // Red plastic crate & stacked mineral water bottle packs near corner
+    eWall.solid([-10.8, -10.1], [0.28, 0.56], [0.2, 0.72], 0xc82a26);
+    eWall.solid([-9.9, -9.1], [0.28, 0.82], [0.15, 0.75], 0x6eaad4);
+    // Clean projecting "T S C" entrance canopy (white fascia + terracotta border + bold black "T S C")
+    eWall.solid([-3.4, 3.4], [3.05, 3.92], [0, 3.4], 0xf2f2ee);
+    eWall.solid([-3.45, 3.45], [2.98, 3.08], [0, 3.45], 0x8a422c);
+    eWall.solid([-3.45, 3.45], [3.90, 4.00], [0, 3.45], 0x8a422c);
+    for (const u of [-3.1, 3.1]) eWall.solid([u - 0.14, u + 0.14], [0, 3.05], [2.8, 3.1], 0xe4e6e8);
+    eWall.sign('T  S  C', 5.4, 0.78, 0, 3.48, 3.43, '#1e2024', '#f2f2ee', '#8a422c', 'Arial, sans-serif');
+    // Also sign on the south-facing side of the canopy (visible when walking up from the mural as in Photo 3!)
+    const tscSideTex = canvasTexture(512, 110, (g) => {
+      g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, 512, 110);
+      g.strokeStyle = '#8a422c'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 100);
+      g.fillStyle = '#1b1d20'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '700 68px Arial, sans-serif';
+      g.fillText('T   S   C', 256, 58);
+    });
+    const tscSouthSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 0.78).rotateY(-Math.PI / 2).translate(-3.43, 3.48, 1.7),
+      new THREE.MeshStandardMaterial({ map: tscSideTex, roughness: 0.35 }),
+    );
+    tscSouthSign.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(0.993, 0.122)).setPosition(-199.6, 0, -60.0));
+    group.add(tscSouthSign);
+
+    // Warm glowing emissive streetlamp right beside the TSC entrance road (blooms at night like Photo 3!)
+    const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 6.2, 8).translate(-195.8, 3.1, -56.2), kit.darkMetal);
+    const lampArm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.07, 0.07).translate(-195.25, 6.1, -56.2), kit.steel);
+    const lampHead = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.10, 0.22).translate(-194.8, 6.04, -56.2), kit.warmLight);
+    group.add(lampPost, lampArm, lampHead);
   }
   hipRoof(-217.5, 2.5, roofOf(MOSQUE), 9, 0xf0efe8, 0x1f9a78); // Central Mosque: green roof seen from the air
 
@@ -391,18 +579,13 @@ export function createDetails(roofOf: (id: string) => number): THREE.Group {
     f.solid([12, 15], [0.1, 2.6], [0, 0.1], 0x2a2320);
     for (let u = 12; u <= 15; u += 0.3) f.solid([u - 0.03, u + 0.03], [0.1, 2.6], [0.1, 0.16], 0x9a8f80);
   }
-  { // Health Care Centre: low brick building with a canopy
-    const f = front([-208.6, -37], [0.996, 0.087]);
-    f.door(2.6, 2.4);
-    f.solid([-1, 5], [2.75, 3.6], [0, 3], 0xb35531); f.solid([-1.05, 5.05], [2.7, 2.78], [0, 3.05], 0xe4ded0);
-    for (const u of [-0.6, 4.6]) f.solid([u - 0.3, u + 0.3], [0, 2.75], [2.2, 2.8], 0xbd5a34);
-    f.sign('হেলথ কেয়ার সেন্টার', 5.4, 0.7, 2, 3.2, 3.03, '#2a1a14', '#c96a42');
-    for (let i = 0; i < 3; i++) f.solid([-1, 5], [0, 0.3 - i * 0.1], [0, 2.2 + i * 0.35], 0x9a958a);
-  }
+  // Health Care Centre is now rendered as a bespoke PBR landmark in health-centre.ts.
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   g.computeVertexNormals();
-  group.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+    vertexColors: true, side: THREE.DoubleSide, roughness: 0.72, metalness: 0.08, envMap: campusEnvMap(), envMapIntensity: 0.45,
+  })));
   return group;
 }

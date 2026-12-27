@@ -338,3 +338,33 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
   #voice, .in-lobby #voice { left: auto; right: calc(112px + var(--sar)); top: calc(12px + var(--sat)); }
   #talkers, .in-lobby #talkers { right: calc(240px + var(--sar)); top: calc(64px + var(--sat)); }
 }
+
+/* Home Page Game vs Campus Tour sections & Free-Roam Tour Chat */
+#deck { gap: 5px !important; padding-top: 8px !important; padding-bottom: 8px !important; }
+.home-sec { display: flex; flex-direction: column; gap: 4px; padding: 5px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); }
+.home-sec[hidden] { display: none; }
+.sec-title { font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #9fc4f0; opacity: 0.92; line-height: 1.1; }
+.tour-btn { background: linear-gradient(180deg, #27a86b, #1a7e4f) !important; color: #ffffff !important; flex: 1; }
+.home-tools { align-items: center; justify-content: space-between; margin-top: 0; }
+#tour-bar {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20;
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 999px;
+  background: rgba(14, 22, 34, 0.82); backdrop-filter: blur(8px); color: #f2f6fb;
+  border: 1px solid rgba(255, 255, 255, 0.16); font-size: 13px; font-weight: 600;
+}
+#tour-bar[hidden] { display: none; }
+#tour-bar button { padding: 4px 10px; font-size: 12px; border-radius: 999px; }
+#tour-chat {
+  position: fixed; left: 12px; bottom: 42px; z-index: 22; width: min(310px, calc(100vw - 24px));
+  border-radius: 14px; background: rgba(12, 18, 28, 0.78); backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14); color: #eef3f8; overflow: hidden;
+}
+#tour-chat[hidden] { display: none; }
+#tour-chat-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: rgba(255, 255, 255, 0.06); font-size: 12px; }
+#tour-chat-head button { padding: 1px 8px; font-size: 14px; line-height: 1.2; }
+#tour-chat-log { max-height: 145px; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+#tour-chat-log p { margin: 0; line-height: 1.35; word-break: break-word; }
+#tour-chat-log b { color: #ffd479; }
+#tour-chat-form { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+#tour-chat-text { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(0, 0, 0, 0.35); color: #fff; font-size: 12.5px; }
+#tour-chat-form button { padding: 6px 10px; font-size: 12px; border-radius: 8px; }

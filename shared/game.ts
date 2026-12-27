@@ -8,9 +8,9 @@ export const COUNTDOWN = 5;   // seconds between Start and the game
 export const REJOIN_SECONDS = 30;
 export const DEFAULT_PORT = 2567;
 
-/** talk, vote and result are the three parts of a meeting. */
-export type Phase = 'lobby' | 'countdown' | 'playing' | 'talk' | 'vote' | 'result' | 'ended';
-export const WALKING: Phase[] = ['lobby', 'countdown', 'playing'];
+/** talk, vote and result are the three parts of a meeting. tour is free-roam campus exploring with friends. */
+export type Phase = 'lobby' | 'tour' | 'countdown' | 'playing' | 'talk' | 'vote' | 'result' | 'ended';
+export const WALKING: Phase[] = ['lobby', 'tour', 'countdown', 'playing'];
 export const COLORS = [
   0xe4572e, 0x2e6fe4, 0x2fa84f, 0xf2c230, 0x8e44c9, 0xf08bb4, 0x25b5c4, 0x8a5a34,
   0xf4f4f0, 0x33383d, 0x9bd13c, 0xb01f3a, 0x1f3f8f, 0xc9a6f0, 0x8d9aa3,

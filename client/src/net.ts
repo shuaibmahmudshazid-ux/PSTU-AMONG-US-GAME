@@ -73,7 +73,8 @@ export class Net {
   /** Where the game is played: known from the countdown on. */
   get zone() { return this.room ? ZONE_BY_ID.get(this.state?.zone ?? '') : undefined; }
   get alive() { return this.players.get(this.id)?.alive !== false; }
-  get inGame() { return !!this.room && !!this.state?.phase && !['lobby', 'countdown', 'ended'].includes(this.state.phase); }
+  get inTour() { return !!this.room && this.state?.phase === 'tour'; }
+  get inGame() { return !!this.room && !!this.state?.phase && !['lobby', 'tour', 'countdown', 'ended'].includes(this.state.phase); }
   /** Meetings and the end screen: nobody walks. */
   get still() { return !!this.room && !!this.state?.phase && !WALKING.includes(this.state.phase); }
   /** Seconds until the next kill is possible. */
@@ -82,6 +83,7 @@ export class Net {
   get isHost() { return !!this.room && this.state?.host === this.id; }
 
   create(name: string, look: number) { return this.enter((c) => c.create('campus', { name, look })); }
+  createTour(name: string, look: number) { return this.enter((c) => c.create('campus', { name, look, mode: 'tour' })); }
   join(code: string, name: string, look: number) { return this.enter((c) => c.joinById(code, { name, look })); }
   async rejoin() {
     const token = sessionStorage.getItem(TOKEN);

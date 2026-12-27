@@ -63,13 +63,13 @@ export class CampusRoom extends Room<{ state: State }> {
 
   static async onAuth(token: string) { return checkLogin(token); }
 
-  async onCreate() {
+  async onCreate(options?: { mode?: unknown }) {
     let code = '';
     do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (codes.has(code));
     codes.add(code);
     this.roomId = code;
     this.state = new State();
-    this.state.phase = 'lobby' satisfies Phase; this.state.zone = this.state.pick = '';
+    this.state.phase = (options?.mode === 'tour' ? 'tour' : 'lobby') satisfies Phase; this.state.zone = this.state.pick = '';
     this.state.voteTime = TIMES.vote; this.state.killTime = TIMES.kill;
     this.clearGame();
     await this.setPrivate(true); // joined by code only
@@ -80,11 +80,11 @@ export class CampusRoom extends Room<{ state: State }> {
     });
     this.onMessage('color', (client: Client, color: unknown) => {
       const p = this.state.players.get(client.sessionId);
-      if (p && this.state.phase === 'lobby' && Number.isInteger(color) && COLORS[color as number] && this.colorFree(color as number)) p.color = color as number;
+      if (p && (this.state.phase === 'lobby' || this.state.phase === 'tour') && Number.isInteger(color) && COLORS[color as number] && this.colorFree(color as number)) p.color = color as number;
     });
     this.onMessage('look', (client: Client, look: unknown) => {
       const p = this.state.players.get(client.sessionId);
-      if (p && this.state.phase === 'lobby' && isLook(look)) p.look = look;
+      if (p && (this.state.phase === 'lobby' || this.state.phase === 'tour') && isLook(look)) p.look = look;
     });
     this.onMessage('set', (client: Client, v: unknown) => {
       if (client.sessionId !== this.state.host || this.state.phase !== 'lobby' || !isSettings(v)) return;
@@ -354,10 +354,17 @@ export class CampusRoom extends Room<{ state: State }> {
     return true;
   }
 
-  /** Text during a meeting. The dead are read only by the dead. */
+  /** Text during a meeting or free-roam campus tour. In a game, the dead are read only by the dead. */
   private chat(id: string, text: string) {
     const p = this.state.players.get(id), h = this.hidden.get(id), now = this.clock.elapsedTime;
-    if (!p || !h || !text || !this.inGame || (p.alive && !['talk', 'vote', 'ended'].includes(this.state.phase)) || now < h.chatAt) return;
+    if (!p || !h || !text || now < h.chatAt) return;
+    if (this.state.phase === 'tour') {
+      h.chatAt = now + 500;
+      const line: Chat = { from: p.name, text, ghost: false };
+      for (const c of this.clients) c.send('chat', line);
+      return;
+    }
+    if (!this.inGame || (p.alive && !['talk', 'vote', 'ended'].includes(this.state.phase))) return;
     h.chatAt = now + 600;
     const ghost = !p.alive && this.state.phase !== 'ended';
     for (const c of this.clients) if (!ghost || !this.state.players.get(c.sessionId)?.alive) c.send('chat', { from: p.name, text, ghost } satisfies Chat);

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap } from '../../shared/map.ts';
 import { FIRST_GATE, FIRST_LEAVES, portalGatePoses, type FirstGatePose } from '../../shared/first-gate.ts';
-import { brickTexture, canvasTexture, pstuLogoTexture } from './textures.ts';
+import { canvasTexture, pstuLogoTexture } from './textures.ts';
+import { campusEnvMap, getGatePbrKit } from './pbr.ts';
 
 const BLUE = 0x1e5cb3, WHITE = 0xeeece4, PLASTER = 0xd8d7d0, BLACK = 0x1c1e21, ROOF_GREY = 0xdadbd6;
 const BANGLA = '"Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", sans-serif';
@@ -216,9 +217,10 @@ function buildPortalGate(pose: FirstGatePose, boardMat: THREE.Material, logoMat:
   const wicketLeaves = FIRST_LEAVES.filter((l) => l.wicket).map((l) =>
     new THREE.PlaneGeometry(l.length, l.height).rotateY(Math.PI / 2).translate(m * l.x, l.height / 2 + 0.05, -l.length / 2));
 
+  const kit = getGatePbrKit();
   group.add(
-    new THREE.Mesh(mergeGeometries(bricks), new THREE.MeshLambertMaterial({ map: brickTexture() })),
-    new THREE.Mesh(mergeGeometries(solids), new THREE.MeshLambertMaterial({ vertexColors: true })),
+    new THREE.Mesh(mergeGeometries(bricks), kit.terracotta),
+    new THREE.Mesh(mergeGeometries(solids), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.1, envMap: campusEnvMap(), envMapIntensity: 0.45 })),
     new THREE.Mesh(mergeGeometries(vehicleLeaves), slatMat),
     new THREE.Mesh(mergeGeometries(wicketLeaves), wicketMat),
   );
@@ -233,8 +235,8 @@ function buildPortalGate(pose: FirstGatePose, boardMat: THREE.Material, logoMat:
 export function createFirstGate(map: GameMap): THREE.Group | null {
   const poses = portalGatePoses(map);
   if (!poses.length) return null;
-  const cutout = (t: THREE.Texture) => new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide });
-  const boardMat = new THREE.MeshLambertMaterial({ map: boardTexture() });
+  const cutout = (t: THREE.Texture) => new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.5, envMap: campusEnvMap(), envMapIntensity: 0.8 });
+  const boardMat = new THREE.MeshStandardMaterial({ map: boardTexture(), roughness: 0.32, metalness: 0.45, envMap: campusEnvMap(), envMapIntensity: 0.9 });
   const logoMat = new THREE.MeshLambertMaterial({ map: pstuLogoTexture(), transparent: true, alphaTest: 0.08 });
   const slatMat = cutout(slatLeafTexture()), wicketMat = cutout(wicketTexture());
   const root = new THREE.Group();

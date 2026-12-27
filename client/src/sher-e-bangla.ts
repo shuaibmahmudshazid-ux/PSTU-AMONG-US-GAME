@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { brickTexture, canvasTexture } from './textures.ts';
+import { canvasTexture } from './textures.ts';
+import { campusEnvMap, getGatePbrKit, makeFacadePbrMaterial } from './pbr.ts';
 
 const WHITE = 0xf0f1f0, CONCRETE = 0xdce0e2, BRICK_HEX = 0xa84b30, DARK_WIN = 0x263238;
 const BANGLA = '"Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", sans-serif';
@@ -206,11 +207,12 @@ export function createSherEBanglaHall(): THREE.Group {
     m.castShadow = m.receiveShadow = true;
     group.add(m);
   };
-  add(solids, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  add(bricks, new THREE.MeshLambertMaterial({ map: brickTexture() }));
-  add(jalis, new THREE.MeshLambertMaterial({ map: jaliBayTexture() }));
-  add(wings, new THREE.MeshLambertMaterial({ map: wingWindowTexture() }));
-  add(towers, new THREE.MeshLambertMaterial({ map: towerWindowTexture() }));
+  const kit = getGatePbrKit();
+  add(solids, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.06, envMap: campusEnvMap(), envMapIntensity: 0.4 }));
+  add(bricks, kit.terracotta);
+  add(jalis, makeFacadePbrMaterial(jaliBayTexture(), true));
+  add(wings, makeFacadePbrMaterial(wingWindowTexture(), false));
+  add(towers, makeFacadePbrMaterial(towerWindowTexture(), true));
   group.add(sign);
 
   // Unused constant guard

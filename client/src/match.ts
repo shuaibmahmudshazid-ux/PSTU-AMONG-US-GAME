@@ -39,6 +39,13 @@ export class Match {
       if (text) net.send('chat', text);
       input.value = '';
     });
+    $('tour-chat-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = $<HTMLInputElement>('tour-chat-text'), text = input.value.trim();
+      if (text) net.send('chat', text);
+      input.value = '';
+      input.blur();
+    });
     $('confirm').addEventListener('click', () => { if (this.choice) net.send('vote', this.choice); });
     $('skip').addEventListener('click', () => { this.choice = SKIP; this.draw(); });
     $('again').addEventListener('click', () => net.send('stop'));
@@ -53,12 +60,15 @@ export class Match {
   private name(id: string) { return this.net.players.get(id)?.name ?? tr('চলে যাওয়া খেলোয়াড়', 'A player who left'); }
 
   private say({ from, text, ghost }: Chat) {
-    const p = el('p', '', ghost ? 'ghost' : '');
-    p.append(el('b', `${from}${ghost ? tr(' (ভূত)', ' (ghost)') : ''}: `), text);
-    const log = $('chat-log');
-    log.append(p);
-    while (log.childElementCount > 80) log.firstElementChild!.remove();
-    log.scrollTop = log.scrollHeight;
+    for (const logId of ['chat-log', 'tour-chat-log']) {
+      const log = $(logId);
+      if (!log) continue;
+      const p = el('p', '', ghost ? 'ghost' : '');
+      p.append(el('b', `${from}${ghost ? tr(' (ভূত)', ' (ghost)') : ''}: `), text);
+      log.append(p);
+      while (log.childElementCount > 80) log.firstElementChild!.remove();
+      log.scrollTop = log.scrollHeight;
+    }
   }
 
   private reveal(title: string, text: string, kind: 'good' | 'bad') {

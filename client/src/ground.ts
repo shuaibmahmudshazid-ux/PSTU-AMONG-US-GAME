@@ -4,7 +4,9 @@ import { distToSegment } from '../../shared/collision.ts';
 import * as THREE from 'three';
 import type { GameMap, Pt } from '../../shared/map.ts';
 import { canvasTexture } from './textures.ts';
+import { campusEnvMap, enhanceAtmosphere } from './pbr.ts';
 import { clock, SKY, SUN } from './sky.ts';
+import { WATER_Y } from './water-reflection.ts';
 
 const area = (ring: Pt[]) => ring.reduce((s, [x, z], i) => {
   const [nx, nz] = ring[(i + 1) % ring.length];
@@ -138,22 +140,29 @@ function pattern(size: number, strength: number, paint: (g: CanvasRenderingConte
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.setScalar(1 / size);
   map.anisotropy = anisotropy;
-  const material = new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const material = new THREE.MeshStandardMaterial({
+    map, bumpMap: map, bumpScale: 0.035, roughness: 0.9, metalness: 0.0,
+    envMap: campusEnvMap(), envMapIntensity: 0.22,
+    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
   material.onBeforeCompile = (shader) => { // the same pattern, much larger, hides the repeats
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       diffuseColor.rgb *= mix(1.0, 1.7 * texture2D(map, vMapUv * 0.083 + 0.31).g * (0.55 + 0.6 * texture2D(map, vMapUv * 0.019).g), ${strength.toFixed(2)});`);
   };
-  material.customProgramCacheKey = () => `ground${strength}`;
-  return material;
+  return enhanceAtmosphere(material, 0.06, `groundPbr${strength}`);
 }
 
-function roadMaterial(paint: (g: CanvasRenderingContext2D, rnd: () => number) => void, anisotropy: number) {
+function roadMaterial(paint: (g: CanvasRenderingContext2D, rnd: () => number) => void, anisotropy: number, roughness = 0.82, bumpScale = 0.045) {
   let s = 17;
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const map = canvasTexture(512, 512, (g) => paint(g, rnd));
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.anisotropy = anisotropy;
-  return new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  return enhanceAtmosphere(new THREE.MeshStandardMaterial({
+    map, bumpMap: map, bumpScale, roughness, metalness: 0.04,
+    envMap: campusEnvMap(), envMapIntensity: roughness < 0.75 ? 0.55 : 0.32,
+    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  }), roughness < 0.75 ? 0.14 : 0.08, `rd_${roughness}`);
 }
 
 /** Draws something at a random place, repeated over the edges so that the tile has no seam. */
@@ -202,7 +211,6 @@ function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; water: TH
   const bPos: number[] = [], bCol: number[] = [], bUv: number[] = [], bIdx: number[] = [];
   const wPos: number[] = [], wDepth: number[] = [], wIdx: number[] = [];
   const cRim = new THREE.Color(0x7c974f), cSlope = new THREE.Color(0x6d5a3b), cWet = new THREE.Color(0x463d2b), cBed = new THREE.Color(0x16241c);
-  const WATER_Y = -0.58;
 
   const pushB = (x: number, y: number, z: number, c: THREE.Color) => {
     bPos.push(x, y, z); bCol.push(c.r, c.g, c.b); bUv.push(x / 6, z / 6);
@@ -278,7 +286,29 @@ function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; water: TH
   bGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bUv, 2));
   bGeo.setIndex(bIdx);
   bGeo.computeVertexNormals();
-  const basin = new THREE.Mesh(bGeo, new THREE.MeshLambertMaterial({ map: bankTex, vertexColors: true, side: THREE.DoubleSide }));
+  const basinMat = new THREE.MeshStandardMaterial({ map: bankTex, vertexColors: true, roughness: 0.9, metalness: 0.02, side: THREE.DoubleSide });
+  // Project animated underwater solar caustics onto the submerged 3D pond bank & bed!
+  basinMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = clock;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBasinW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBasinW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec3 vBasinW;')
+      .replace('#include <dithering_fragment>', `
+        if (vBasinW.y < ${WATER_Y.toFixed(2)}) {
+          float sub = clamp((${WATER_Y.toFixed(2)} - vBasinW.y) * 0.9, 0.0, 1.0);
+          vec2 cp = vBasinW.xz * 1.45;
+          float c1 = abs(sin(cp.x + uTime * 1.15 + sin(cp.y * 1.3 - uTime * 0.9)));
+          float c2 = abs(sin(cp.y * 1.2 - uTime * 1.05 + cos(cp.x * 1.4 + uTime * 0.8)));
+          float caustic = pow(1.0 - min(c1, c2), 4.0);
+          gl_FragColor.rgb += vec3(0.22, 0.28, 0.18) * caustic * (1.0 - sub * 0.55) * smoothstep(95.0, 15.0, length(cameraPosition - vBasinW));
+        }
+        #include <dithering_fragment>
+      `);
+  };
+  basinMat.customProgramCacheKey = () => 'basinCaustics';
+  const basin = new THREE.Mesh(bGeo, basinMat);
   basin.renderOrder = -16;
   basin.receiveShadow = true;
 
@@ -287,6 +317,7 @@ function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; water: TH
   wGeo.setAttribute('aDepth', new THREE.Float32BufferAttribute(wDepth, 1));
   wGeo.setIndex(wIdx);
   const water = new THREE.Mesh(wGeo, createWater());
+  water.name = 'campus-water';
   water.renderOrder = 1; // renders after opaque bridges/piles/banks so underwater piers & sloped mud show through
   return { basin, water };
 }
@@ -300,17 +331,21 @@ function createWater(): THREE.ShaderMaterial {
       deep: { value: new THREE.Color(0x133831) },
       low: { value: new THREE.Color(SKY) },
       high: { value: new THREE.Color(0x5294c8) },
+      tReflect: { value: null as THREE.Texture | null },
+      tReflectMatrix: { value: new THREE.Matrix4() },
+      hasReflect: { value: 0 },
     },
-    vertexShader: `attribute float aDepth; varying vec3 vW; varying float vDepth;
+    vertexShader: `attribute float aDepth; uniform mat4 tReflectMatrix; varying vec3 vW; varying float vDepth; varying vec4 vReflUv;
       #include <fog_pars_vertex>
       void main() {
         vDepth = aDepth;
         vW = (modelMatrix * vec4(position, 1.0)).xyz;
+        vReflUv = tReflectMatrix * vec4(vW, 1.0);
         vec4 mvPosition = viewMatrix * vec4(vW, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform float time; uniform vec3 sun, shallow, deep, low, high; varying vec3 vW; varying float vDepth;
+    fragmentShader: `uniform float time, hasReflect; uniform sampler2D tReflect; uniform vec3 sun, shallow, deep, low, high; varying vec3 vW; varying float vDepth; varying vec4 vReflUv;
       #include <fog_pars_fragment>
       void main() {
         vec2 p = vW.xz; float t = time;
@@ -321,17 +356,31 @@ function createWater(): THREE.ShaderMaterial {
         s += vec2(0.95, -0.3) * cos(dot(p, vec2(0.95, -0.3)) * 6.3 - t * 1.95 + sin(p.y * 1.7)) * 0.75;
         vec3 n = normalize(vec3(s.x * 0.024 * (1.0 - far * 0.68), 1.0, s.y * 0.024 * (1.0 - far * 0.68)));
         vec3 v = normalize(cameraPosition - vW), r = reflect(-v, n);
-        float fresnel = 0.05 + 0.84 * pow(1.0 - max(dot(v, n), 0.0), 3.0);
-        // The far bank mirrors as a dark, uneven band of campus trees just above the horizon.
+        float fresnel = 0.06 + 0.86 * pow(1.0 - max(dot(v, n), 0.0), 3.2);
+        // Fallback procedural horizon reflection + real-time planar mirror reflection when active!
         float a = atan(r.x, r.z), trees = 0.14 + 0.038 * sin(a * 23.0) + 0.025 * sin(a * 57.0 + 1.0);
         vec3 up = mix(vec3(0.06, 0.14, 0.06), mix(low, high, smoothstep(0.0, 0.6, max(r.y, 0.0))), smoothstep(trees - 0.03, trees + 0.05, r.y));
-        // Depth-driven absorption: translucent muddy-olive near the sloped bank, rich dark emerald-teal in the deep center.
+        if (hasReflect > 0.5 && vReflUv.w > 0.01) {
+          vec2 ruv = vReflUv.xy / vReflUv.w + n.xz * 0.48;
+          vec2 clamped = clamp(ruv, 0.002, 0.998);
+          vec3 planar = texture2D(tReflect, clamped).rgb;
+          float edge = smoothstep(0.0, 0.06, ruv.x) * smoothstep(1.0, 0.94, ruv.x) * smoothstep(0.0, 0.06, ruv.y) * smoothstep(1.0, 0.94, ruv.y);
+          up = mix(up, planar, edge * 0.86);
+        }
+        // Depth-driven absorption + dual-layer animated underwater caustics in shallow water.
         float d = smoothstep(0.0, 0.95, vDepth);
+        float ca1 = abs(sin(p.x * 1.5 + t * 1.2 + sin(p.y * 1.3 - t * 0.8)));
+        float ca2 = abs(sin(p.y * 1.4 - t * 1.1 + cos(p.x * 1.6 + t * 0.9)));
+        float caustic = pow(1.0 - min(ca1, ca2), 4.0);
         vec3 base = mix(shallow, deep, d) * (0.9 + 0.1 * sin(p.x * 0.11) * sin(p.y * 0.17));
-        float refl = clamp(fresnel * mix(0.45, 0.88, d), 0.0, 0.86);
+        base += vec3(0.16, 0.22, 0.14) * caustic * (1.0 - d * 0.85) * (1.0 - far);
+        float refl = clamp(fresnel * mix(0.45, 0.92, d), 0.0, 0.90);
         vec3 c = mix(base, up, refl);
-        c += vec3(1.0, 0.92, 0.72) * pow(max(dot(r, sun), 0.0), 210.0) * (0.55 + 0.45 * d);
-        float alpha = mix(0.46, 0.96, smoothstep(0.0, 0.65, vDepth));
+        // Crisp sun glitter (blooms gently under UnrealBloomPass!) + animated shoreline foam edge
+        c += vec3(1.15, 1.05, 0.84) * (pow(max(dot(r, sun), 0.0), 260.0) * 1.2 + pow(max(dot(r, sun), 0.0), 42.0) * 0.14) * (0.55 + 0.45 * d);
+        float shoreFoam = (1.0 - smoothstep(0.0, 0.14, vDepth)) * (0.35 + 0.25 * sin(p.x * 3.1 + p.y * 2.9 + t * 2.0));
+        c = mix(c, vec3(0.76, 0.80, 0.72), shoreFoam * 0.35 * (1.0 - far));
+        float alpha = mix(0.48, 0.96, smoothstep(0.0, 0.65, vDepth));
         gl_FragColor = vec4(c, max(alpha, refl * 0.85));
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -339,13 +388,20 @@ function createWater(): THREE.ShaderMaterial {
   });
 }
 
-type RoadType = 'asphalt' | 'concrete' | 'brick' | 'earth';
+type RoadType = 'asphalt' | 'pitch' | 'concrete' | 'brick' | 'earth';
+const HALL_CONCRETE_IDS = new Set([
+  'w367201587', // Pirtola / Zero point Bridge
+  'w367207567', // Keramat Ali Hall Road (from Pirtola Bridge to the end of Hall Road)
+  'w1064499084', // Bijoy-24 Hall road
+  'w342378106', // Pirtola Bazar road
+]);
 function roadTypeOf(r: GameMap['roads'][number]): RoadType {
-  if (r.kind === 'secondary') return 'asphalt'; // Dumki - Bauphal - Dashmina - Galachipa Highway
-  if (r.id === 'w367207567' || r.surface === 'sett' || r.surface === 'paving_stones') return 'brick'; // Keramat Ali Hall Rd (HBB), Taltola Rd, Paris Rd
+  if (r.kind === 'secondary') return 'asphalt'; // Dumki - Bauphal - Dashmina - Galachipa Highway (with dashed centerline)
+  if (r.surface === 'sett' || r.surface === 'paving_stones') return 'brick'; // Paris Road & Taltola Road (HBB red brick)
+  if (HALL_CONCRETE_IDS.has(r.id) || r.surface === 'concrete') return 'concrete'; // Pirtola Bridge to end of Hall Road
   if (r.surface === 'grass' || r.surface === 'mud' || r.surface === 'fine_gravel' || r.surface === 'wood') return 'earth';
   if (r.kind === 'path' && !r.surface) return 'earth';
-  return 'concrete'; // Campus main CC/RCC roads, Pirtola Bazar road, footpaths
+  return 'pitch'; // All main campus roads (University Road, Hospital Road, Sher-e-Bangla Hall Rd, etc.) = dark bitumen pitch!
 }
 
 /** Ground, fields, 3D sunken ponds and textured roads. */
@@ -353,7 +409,7 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
   const { minX, maxX, minZ, maxZ } = map.bounds, m = 500, aniso = Math.min(8, maxAnisotropy);
   const [grass, dirt, tiles, bank, shoulder, contact] = Array.from({ length: 6 }, () => new Layer());
   const roadLayers: Record<RoadType, RoadLayer> = {
-    asphalt: new RoadLayer(), concrete: new RoadLayer(), brick: new RoadLayer(), earth: new RoadLayer(),
+    asphalt: new RoadLayer(), pitch: new RoadLayer(), concrete: new RoadLayer(), brick: new RoadLayer(), earth: new RoadLayer(),
   };
 
   grass.fill([[minX - m, minZ - m], [maxX + m, minZ - m], [maxX + m, maxZ + m], [minX - m, maxZ + m]], 0x9cba6a);
@@ -396,6 +452,7 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
   for (const r of clippedRoads) {
     const type = roadTypeOf(r);
     if (type === 'asphalt') roadLayers.asphalt.strip(r.points, r.width - 0.15, 0.35, 0xffffff, 9.0, 1);
+    else if (type === 'pitch') roadLayers.pitch.strip(r.points, r.width - 0.16, 0.30, 0xffffff, 7.5, 1);
     else if (type === 'brick') roadLayers.brick.strip(r.points, r.width - 0.2, 0.3, 0xffffff, 2.4, Math.max(1, Math.round(r.width / 2.2)));
     else if (type === 'earth') roadLayers.earth.strip(r.points, r.width - 0.15, 0.45, 0xffffff, 4.5, 1);
     else {
@@ -445,7 +502,21 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
     g.fillStyle = '#e6e4dccc';
     g.fillRect(250, 32, 12, 168);
     g.fillRect(250, 288, 12, 168);
-  }, aniso);
+  }, aniso, 0.68, 0.045);
+
+  // 1b. Campus Pitch / Bitumen road texture: dark charcoal-grey paved pitch without highway dashes
+  const pitchMat = roadMaterial((g, rnd) => {
+    g.fillStyle = '#4f5358'; g.fillRect(0, 0, 512, 512);
+    for (const [x0, x1] of [[0, 38], [512, 474]] as const) {
+      const f = g.createLinearGradient(x0, 0, x1, 0); f.addColorStop(0, '#8e887a77'); f.addColorStop(1, '#8e887a00');
+      g.fillStyle = f; g.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), 512);
+    }
+    for (const x of [150, 362]) { g.fillStyle = '#36393d33'; g.fillRect(x - 38, 0, 76, 512); }
+    blotches(g, rnd, 28, 54, '#3a3e4244', '#72767b36');
+    scatter(g, rnd, 6500, (a) => { g.fillStyle = a < 0.55 ? '#35383c72' : '#7e828666'; g.fillRect(0, 0, 2.2, 2); }, 6);
+    g.strokeStyle = '#2c2f3366'; g.lineWidth = 1.3;
+    scatter(g, rnd, 7, (a, b) => { g.beginPath(); g.moveTo(-28, 0); g.lineTo(-8, 8 * a); g.lineTo(10, -7 * b); g.lineTo(28, 5); g.stroke(); }, 50);
+  }, aniso, 0.70, 0.045);
 
   // 2. Poured Concrete (CC/RCC) campus & Pirtola Bazar road texture: light warm grey slabs with transverse expansion joints
   const concreteMat = roadMaterial((g, rnd) => {
@@ -465,7 +536,7 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
     // Hairline concrete cracks
     g.strokeStyle = '#77736a55'; g.lineWidth = 1.2;
     scatter(g, rnd, 7, (a, b) => { g.beginPath(); g.moveTo(-28, 0); g.lineTo(-9, 8 * a); g.lineTo(8, -8 * b); g.lineTo(28, 5); g.stroke(); }, 50);
-  }, aniso);
+  }, aniso, 0.84, 0.038);
 
   // 3. Herringbone Red Brick Soling (HBB) texture: Keramat Ali Hall Road, Taltola Road, Paris Road
   const brickMat = roadMaterial((g, rnd) => {
@@ -486,7 +557,7 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
     // Dusty sand drifting over bricks
     blotches(g, rnd, 24, 58, '#8a745744', '#dfd2b555');
     scatter(g, rnd, 3200, (a) => { g.fillStyle = a < 0.5 ? '#6e3a2844' : '#e6d8b955'; g.fillRect(0, 0, 2.5, 2); }, 6);
-  }, aniso);
+  }, aniso, 0.80, 0.065);
 
   // 4. Compacted Earth / Gravel path texture
   const earthMat = roadMaterial((g, rnd) => {
@@ -494,7 +565,7 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
     for (const x of [160, 352]) { g.fillStyle = '#99825c35'; g.fillRect(x - 34, 0, 68, 512); }
     blotches(g, rnd, 36, 60, '#967d5948', '#d9c8a448');
     scatter(g, rnd, 4000, (a) => { g.fillStyle = a < 0.55 ? '#7c684866' : '#e8dec570'; g.fillRect(0, 0, 3, 2.2); }, 8);
-  }, aniso);
+  }, aniso, 0.92, 0.05);
 
   const flat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const { basin, water } = buildPonds(map, aniso);
@@ -507,6 +578,7 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
     roadLayers.earth.mesh(earthMat, -14),
     roadLayers.brick.mesh(brickMat, -13),
     roadLayers.concrete.mesh(concreteMat, -12),
+    roadLayers.pitch.mesh(pitchMat, -11.5),
     roadLayers.asphalt.mesh(asphaltMat, -11),
   ];
   for (const rm of roadMeshes) if (rm) scene.add(rm);

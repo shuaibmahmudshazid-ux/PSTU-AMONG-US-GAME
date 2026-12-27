@@ -5,16 +5,19 @@ import * as THREE from 'three';
 import { buildingHeight, FLOOR_HEIGHT, PARAPET, type Building, type GameMap, type Pt } from '../../shared/map.ts';
 import { pointInRing } from '../../shared/collision.ts';
 import { createMainGate } from './main-gate.ts';
+import { ADMIN_BUILDING_ID, createAdminBuilding } from './admin-building.ts';
+import { createTransportSection, TRANSPORT_IDS } from './transport-section.ts';
+import { createHealthCentre, HEALTH_CENTRE_ID } from './health-centre.ts';
 import { createFirstGate } from './first-gate.ts';
 import { createShahidMinar } from './shahid-minar.ts';
 import { createRoadside } from './roadside.ts';
 import { createDetails, drawnOutline, STYLES, styleOf, type Style, type StyleName } from './facades.ts';
 import { Painter } from './paint.ts';
 import { canvasTexture, weather } from './textures.ts';
+import { campusEnvMap, getGatePbrKit, makeFacadePbrMaterial } from './pbr.ts';
 import { addGround } from './ground.ts';
 import { createBazaar } from './bazaar.ts';
 import { createCampusDetails } from './campus.ts';
-import { createBuses } from './buses.ts';
 import { createSherEBanglaHall } from './sher-e-bangla.ts';
 import { SKY, SUN } from './sky.ts';
 
@@ -99,7 +102,7 @@ function addBuildings(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
     }
   };
   map.buildings.forEach((b) => {
-    if (b.id === 'e8') return; // rendered as bespoke 10-story Sher-e-Bangla Hall landmark
+    if (b.id === 'e8' || b.id === ADMIN_BUILDING_ID || TRANSPORT_IDS.has(b.id) || b.id === HEALTH_CENTRE_ID) return; // rendered as bespoke landmarks
     const h = b.levels * FLOOR_HEIGHT, outer = drawnOutline(b);
     const rings = [{ ring: oriented(outer, true), yard: false }, ...b.holes.map((r) => ({ ring: oriented(r, false), yard: true }))];
     for (const { ring, yard } of rings) {
@@ -150,38 +153,46 @@ function addBuildings(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
     const t = canvasTexture(512, 512, (g) => { STYLES[name].paint(g); weather(g); });
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = Math.min(8, maxAnisotropy);
-    scene.add(batch.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: t })));
+    scene.add(batch.mesh(makeFacadePbrMaterial(t, Boolean((STYLES[name] as Style).brick))));
   }
   const b = tintBrick();
   b.wrapS = b.wrapT = THREE.RepeatWrapping;
+  const kit = getGatePbrKit(Math.min(8, maxAnisotropy));
   scene.add(
-    brick.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: b })),
-    plain.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })),
+    brick.mesh(new THREE.MeshStandardMaterial({
+      vertexColors: true, map: b, normalMap: kit.terracotta.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.84, metalness: 0.04, envMap: campusEnvMap(), envMapIntensity: 0.35,
+    })),
+    plain.mesh(new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.82, metalness: 0.04, envMap: campusEnvMap(), envMapIntensity: 0.32,
+    })),
     tanks.mesh(), createDetails((id) => map.buildings.find((x) => x.id === id)!.levels * FLOOR_HEIGHT),
   );
 }
 
-function addLandmarks(scene: THREE.Scene, map: GameMap) {
-  const mainGate = createMainGate(map);
+function addLandmarks(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
+  const mainGate = createMainGate(map, maxAnisotropy);
   if (mainGate) scene.add(mainGate);
+  const admin = createAdminBuilding(map, maxAnisotropy);
+  if (admin) scene.add(admin);
   const firstGate = createFirstGate(map);
   if (firstGate) scene.add(firstGate);
   const minar = createShahidMinar(map);
   if (minar) scene.add(minar);
-  scene.add(createRoadside(), createCampusDetails(), createBuses(), createSherEBanglaHall(), createBridge(), createCementBridges(), createBazaar(map));
+  scene.add(createRoadside(), createCampusDetails(), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBridge(), createCementBridges(), createBazaar(map));
 }
 
 export function buildScene(map: GameMap, maxAnisotropy: number): THREE.Scene {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 110, 560);
-  scene.add(new THREE.HemisphereLight(0xdcecff, 0x9a9468, 1.75));
-  const sun = new THREE.DirectionalLight(0xffebc8, 2.9);
+  scene.add(new THREE.HemisphereLight(0xd4e8ff, 0x7a7652, 1.45));
+  const sun = new THREE.DirectionalLight(0xfff0d0, 2.75);
   sun.name = 'sun';
   sun.position.copy(SUN);
   scene.add(sun, sun.target);
   addBuildings(scene, map, maxAnisotropy);
-  addLandmarks(scene, map);
+  addLandmarks(scene, map, maxAnisotropy);
   scene.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.castShadow = o.receiveShadow = true; });
   addGround(scene, map, maxAnisotropy);
   return scene;
