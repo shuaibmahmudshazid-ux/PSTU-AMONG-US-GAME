@@ -4,6 +4,7 @@ import { lang, num, onLang, say, tr } from './lang.ts';
 import type { Lobby } from './lobby.ts';
 import type { Net } from './net.ts';
 import { Painter } from './paint.ts';
+import { sound } from './sound.ts';
 import { GAMES } from './task-games.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -42,6 +43,10 @@ export class Tasks {
       scene.add(m); this.marks.set(t.id, m);
     }
     scene.add(boxes);
+    $('tasks').addEventListener('click', () => { // phones show one task until the box is touched
+      const open = $('tasks').classList.toggle('open');
+      $('tasks').setAttribute('aria-expanded', String(open));
+    });
     onLang(() => this.close()); // the little games are written when they open
     $('use').addEventListener('click', () => this.start());
     $('task-close').addEventListener('click', () => this.close());
@@ -78,7 +83,7 @@ export class Tasks {
 
   private finish(t: Task) {
     if (this.solved || this.open !== t) return;
-    this.solved = true;
+    this.solved = true; sound.play('task');
     $('task-body').inert = true;
     $('task-hint').textContent = tr('হয়ে গেছে!', 'Done!');
     if (!this.net.room) { this.practice.add(t.id); this.later(() => this.close(), 900); return; }

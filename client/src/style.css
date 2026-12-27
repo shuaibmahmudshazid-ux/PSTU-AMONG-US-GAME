@@ -185,6 +185,21 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
 #meeting #voice button { background: #2c4651; }
 #voice-panel { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, calc(100vw - 24px)); z-index: 4; overflow-x: hidden; }
 #voice-panel h2 { margin: 0; font-size: 22px; }
+#sound-panel { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(340px, calc(100vw - 24px)); z-index: 4; }
+#sound-panel h2 { margin: 0; font-size: 22px; }
+#sound-box { display: grid; gap: 8px; }
+#sound-box .row { justify-content: space-between; font-size: 15px; font-weight: 600; color: #fff; cursor: pointer; }
+#sound-box input { padding: 0; margin: 0; accent-color: #ffd35c; }
+#sound-box input[type=checkbox] { width: 24px; height: 24px; flex: none; }
+#sound-box input:disabled { opacity: .4; }
+#solo { flex: 1; }
+.sound-button { padding: 0; width: 44px; min-height: 36px; flex: none; display: grid; place-items: center; }
+.sound-button svg { width: 22px; height: 22px; fill: currentColor; }
+.sound-button .line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.sound-button .slash { display: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.sound-button.off .slash { display: block; }
+#sound-solo { position: fixed; right: 12px; top: 288px; }
+.top-view #sound-solo { top: 100px !important; }
 #voice-meter { height: 8px; border-radius: 4px; background: #0d1b21; overflow: hidden; flex: none; }
 #voice-level { display: block; height: 100%; background: #5fd07a; }
 #voice-modes button { flex: 1; }
@@ -204,6 +219,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
   #top { top: 140px; }
   #info { max-width: calc(100vw - 156px); }
   #leave { top: 184px; }
+  #sound-solo { top: 228px; }
   #hud { top: auto; bottom: 34px; left: 12px; transform: none; font-size: 13px; }
   .side { width: min(250px, calc(100vw - 150px)); top: 12px; }
   .in-lobby #info { display: none; }
@@ -222,6 +238,24 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
   .in-lobby #talkers { top: 280px; }
   #tasks { width: min(200px, calc(100vw - 156px)); padding: 8px 10px; font-size: 13px; }
   #tasks small { font-size: 11px; }
+  /* The map must stay visible behind everything on a small screen. */
+  #info, #tasks, #hud, footer { background: #14262e59; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+  #tasks, #hud { color: #fff; }
+  #info { padding: 4px 9px; }
+  #info strong { font-size: 13px; }
+  #info span, #stats { display: none; }
+  footer { font-size: 9px; padding: 1px 6px; }
+  #tasks { top: 48px; width: min(180px, calc(100vw - 156px)); padding: 5px 9px; font-size: 12px; pointer-events: auto; cursor: pointer; }
+  #tasks small { color: #fff; }
+  #tasks-title::after { content: ' ▾'; }
+  #tasks.open #tasks-title::after { content: ' ▴'; }
+  #tasks.open { background: #14262e8c; }
+  #tasks-meter { height: 5px; margin: 3px 0; background: #0d1b2199; }
+  #tasks li { margin-top: 3px; }
+  #tasks:not(.open) li:not(:first-child), #tasks:not(.open) #tasks-note { display: none; }
+  #labels span, #labels .place { padding: 0; background: none; font-size: 11px; font-weight: 600; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
+  #labels .gate { color: #ffc7b5; }
+  #labels .meeting { color: #ff9d92; background: none; }
   #meeting { padding: 12px; height: calc(100dvh - 24px); }
   #meeting h2 { font-size: 18px; }
 }
@@ -229,8 +263,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
   #meeting-body { grid-template-columns: 1fr; grid-template-rows: 1.5fr 1fr; }
 }
 @media (pointer: coarse) and (max-height: 480px) {
+  #minimap { width: 80px; height: 80px; } /* ends above the jump button */
   #leave, .in-game #leave, .in-lobby #leave { right: 144px; top: 64px; } /* not on the jump button */
   #top { right: 144px; top: 106px; }
+  #sound-solo { right: 144px; top: 148px; }
   #voice-note { right: 126px; }
   #actions #call { position: fixed; right: 200px; bottom: 80px; }
   #voice, .in-lobby #voice { right: 144px; top: 12px; }

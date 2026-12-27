@@ -45,7 +45,7 @@
       <div class="row"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button id="join" type="submit" data-en="Enter">ঢোকো</button></div>
     </form>
     <p id="error" role="alert" hidden></p>
-    <button id="solo" type="button" class="quiet" data-en="Explore the map alone">একা ম্যাপ ঘুরে দেখো</button>
+    <div class="row"><button id="solo" type="button" class="quiet" data-en="Explore the map alone">একা ম্যাপ ঘুরে দেখো</button><button id="sound-home" type="button" class="quiet sound-button" aria-label="সাউন্ড সেটিংস" title="সাউন্ড সেটিংস" data-en-aria-label="Sound settings" data-en-title="Sound settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9Z"/><path class="line" d="M16 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="slash" d="M4 3l16 18"/></svg></button><button id="full-home" type="button" class="quiet sound-button" aria-label="ফুলস্ক্রিন" title="ফুলস্ক্রিন" data-en-aria-label="Full screen" data-en-title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
   </section>
   <section id="room" class="panel side" hidden>
     <div class="row"><div><small data-en="Room code">রুম কোড</small><strong id="room-code"></strong></div><button id="copy" type="button" class="quiet" data-en="Copy link">লিংক কপি করো</button></div>
@@ -91,6 +91,16 @@
     <span id="voice-note" role="status" hidden></span>
   </div></div>
   <div id="talkers" hidden></div>
+  <button id="sound-solo" type="button" class="quiet sound-button" aria-label="সাউন্ড সেটিংস" title="সাউন্ড সেটিংস" data-en-aria-label="Sound settings" data-en-title="Sound settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9Z"/><path class="line" d="M16 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="slash" d="M4 3l16 18"/></svg></button>
+  <section id="sound-panel" class="panel" hidden role="dialog" aria-labelledby="sound-title">
+    <div class="row"><h2 id="sound-title" data-en="Settings">সেটিংস</h2><button id="sound-close" type="button" class="quiet" data-en="Close">বন্ধ</button></div>
+    <div id="sound-box">
+      <label class="row"><span data-en="Game sound">গেমের সাউন্ড</span><input id="sound-on" type="checkbox"></label>
+      <label for="sound-music" data-en="Music">মিউজিক</label><input id="sound-music" type="range" min="0" max="100" step="5">
+      <label for="sound-effects" data-en="Sound effects">সাউন্ড ইফেক্ট</label><input id="sound-effects" type="range" min="0" max="100" step="5">
+      <button id="full" type="button" class="quiet"></button>
+    </div>
+  </section>
   <section id="voice-panel" class="panel" hidden role="dialog" aria-labelledby="voice-title">
     <div class="row"><h2 id="voice-title" data-en="Voice chat">ভয়েস চ্যাট</h2><div class="lang" role="group" aria-label="ভাষা / Language"></div><button id="voice-close" type="button" class="quiet" data-en="Close">বন্ধ</button></div>
     <p id="voice-status" aria-live="polite"></p>

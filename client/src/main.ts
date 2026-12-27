@@ -20,6 +20,8 @@ import { VoiceUi } from './voice-ui.ts';
 import { ZONES } from '../../shared/zones.ts';
 import { ZoneFence } from './zone-fence.ts';
 import { createMeetingTable } from './meeting-table.ts';
+import { SoundEvents, SoundUi } from './sound-ui.ts';
+import { sound } from './sound.ts';
 import { Tasks } from './tasks.ts';
 import { num, onLang, placeName, tr } from './lang.ts';
 import { Wardrobe } from './wardrobe.ts';
@@ -60,6 +62,7 @@ const lobby = new Lobby(net, wardrobe, () => net.put([sx, sz]));
 const match = new Match(net, scene, world, () => { if (view.open) view.toggle(); });
 const tasks = new Tasks(scene, net, lobby);
 const voice = new Voice(net, world), voiceUi = new VoiceUi(voice, net, others);
+const sounds = new SoundEvents(net); new SoundUi();
 let worn = '', ghost = false;
 net.onChange = () => {
   const mine = net.players.get(net.id), color = mine?.color ?? 0, look = mine?.look ?? wardrobe.look;
@@ -79,6 +82,7 @@ net.onChange = () => {
   $('bigmap-text').textContent = net.room ? tr('ক্যাম্পাসের ম্যাপ', 'Map of the campus') : tr('যেখানে যেতে চাও, ম্যাপে ক্লিক করো', 'Click where you want to go');
   lobby.draw();
   match.receive();
+  sounds.receive();
 };
 net.onSnap = (heading) => {
   player.heading = heading; model.root.rotation.y = heading;
@@ -186,12 +190,14 @@ renderer.setAnimationLoop((now) => {
   player.x = x; player.y = y; player.z = z;
 
   model.root.position.set(x, y, z);
-  model.update(dt, player.speed, player.heading, y - world.floorAt(x, z, y));
+  const air = y - world.floorAt(x, z, y);
+  model.update(dt, player.speed, player.heading, air);
   updateCamera(dt);
   camera.updateMatrixWorld();
   others.update(dt, camera, x, z, input.topView ? model.root.scale.x : 1, input.topView, !net.alive);
   match.update(dt);
   tasks.update(dt);
+  sounds.update(dt, player.speed, air, !lobby.walking, [...voice.talking()].some((id) => id !== net.id));
   voice.update(input.topView ? 0 : input.yaw); voiceUi.update();
   view.marks = tasks.todo; view.zone = net.inGame ? net.zone ?? null : null;
   fence.update(view.zone?.rect ?? null, x, z, input.topView);
@@ -217,4 +223,4 @@ renderer.setAnimationLoop((now) => {
 // Browsers stop drawing in a tab that is not in view; the voices must go on.
 setInterval(() => { if (performance.now() - last > 250) voice.update(input.yaw); }, 300);
 
-if (import.meta.env.DEV || import.meta.env.VITE_TEST) Object.assign(window, { game: { player, input, world, renderer, camera, map, trees, net, others, lobby, match, tasks, voice } });
+if (import.meta.env.DEV || import.meta.env.VITE_TEST) Object.assign(window, { game: { player, input, world, renderer, camera, map, trees, net, others, lobby, match, tasks, voice, sound } });

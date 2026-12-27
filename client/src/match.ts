@@ -5,6 +5,7 @@ import { CALL_RANGE, canReach, type Chat, KILL_RANGE, REPORT_RANGE, SKIP } from 
 import { lang, num, say, tr } from './lang.ts';
 import type { Net } from './net.ts';
 import { PlayerModel } from './player.ts';
+import { sound } from './sound.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const css = (c = 14) => `#${COLORS[c].toString(16).padStart(6, '0')}`;
@@ -14,6 +15,7 @@ const el = (tag: string, text = '', className = '') => Object.assign(document.cr
 export class Match {
   private bodies = new Map<string, { model: PlayerModel; age: number }>();
   private target = '';
+  private struck = '';     // whom we tried to kill last
   private found = '';
   private choice = '';     // picked in the vote, not sent yet
   private shown = '';
@@ -40,11 +42,11 @@ export class Match {
     $('confirm').addEventListener('click', () => { if (this.choice) net.send('vote', this.choice); });
     $('skip').addEventListener('click', () => { this.choice = SKIP; this.draw(); });
     $('again').addEventListener('click', () => net.send('stop'));
-    net.onChat = (c) => this.say(c);
-    net.onKilled = (by) => this.reveal(tr('তোমাকে মেরে ফেলেছে', 'You were killed'), tr(`খুনি: ${this.name(by)}। এখন তুমি ভূত: ঘুরতে পারবে, কিন্তু যারা বেঁচে আছে তারা তোমাকে দেখবে না।${this.net.role?.impostor ? '' : ' তোমার বাকি টাস্কগুলো শেষ করো, তাতে তোমার দল জিতবে।'}`, `Killer: ${this.name(by)}. You are a ghost now: you can walk around, but the living cannot see you.${this.net.role?.impostor ? '' : ' Finish your tasks to help your side win.'}`), 'bad');
+    net.onChat = (c) => { this.say(c); sound.play('chat'); };
+    net.onKilled = (by) => { sound.play('killed'); this.reveal(tr('তোমাকে মেরে ফেলেছে', 'You were killed'), tr(`খুনি: ${this.name(by)}। এখন তুমি ভূত: ঘুরতে পারবে, কিন্তু যারা বেঁচে আছে তারা তোমাকে দেখবে না।${this.net.role?.impostor ? '' : ' তোমার বাকি টাস্কগুলো শেষ করো, তাতে তোমার দল জিতবে।'}`, `Killer: ${this.name(by)}. You are a ghost now: you can walk around, but the living cannot see you.${this.net.role?.impostor ? '' : ' Finish your tasks to help your side win.'}`), 'bad'); };
   }
 
-  private kill() { if (this.target && this.net.killIn <= 0) this.net.send('kill', this.target); }
+  private kill() { if (this.target && this.net.killIn <= 0) this.net.send('kill', this.struck = this.target); }
   private report() { if (this.found) this.net.send('report', this.found); }
   private get atTable() { const t = this.net.zone?.table; return t ? Math.hypot(this.net.me.x - t[0], this.net.me.z - t[1]) : Infinity; }
   private call() { if (this.phase === 'playing' && this.net.alive && this.net.role?.calls && this.net.callIn <= 0 && this.atTable <= CALL_RANGE) this.net.send('call'); }
@@ -88,6 +90,7 @@ export class Match {
     const corpses = phase ? s!.corpses : undefined;
     corpses?.forEach((c, id) => {
       if (this.bodies.has(id)) return;
+      if (id === this.struck) { this.struck = ''; sound.play('kill'); }
       const model = new PlayerModel(COLORS[c.color], c.look);
       model.root.position.set(c.x, c.y, c.z); model.root.rotation.y = c.heading;
       this.scene.add(model.root);

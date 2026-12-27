@@ -4,7 +4,8 @@ import type { Text } from '../../shared/game.ts';
 import { onLang, placeName, say } from './lang.ts';
 import { labelHeight } from './world.ts';
 
-const MAX_VISIBLE = 9, MAX_TOP_VIEW = 28;
+const MAX_VISIBLE = 9, MAX_PHONE = 4, MAX_TOP_VIEW = 28;
+const phone = matchMedia('(pointer: coarse), (max-width: 767px)'); // as in style.css
 
 /** Place names as HTML, floating above the nearest named things. */
 export class Labels {
@@ -32,10 +33,11 @@ export class Labels {
       .map((i) => ({ i, d: Math.hypot(i.pos.x - x, i.pos.z - z) }))
       .filter(({ i, d }) => (topView ? i.major : d < i.range) && this.v.copy(i.pos).project(camera).z < 1 && Math.abs(this.v.x) < 1 && Math.abs(this.v.y) < 1)
       .sort((a, b) => a.d - b.d)
-      .slice(0, topView ? MAX_TOP_VIEW : MAX_VISIBLE);
+      .slice(0, topView ? MAX_TOP_VIEW : phone.matches ? MAX_PHONE * 3 : MAX_VISIBLE);
     const visible = new Set<object>(), boxes: number[][] = [];
     for (const { i } of shown) {
-      if (topView) { // skip a name that would cover one already placed
+      if (!topView && phone.matches && visible.size >= MAX_PHONE) break;
+      if (topView || phone.matches) { // skip a name that would cover one already placed
         this.v.copy(i.pos).project(camera);
         const x = this.v.x * this.root.clientWidth / 2, y = this.v.y * this.root.clientHeight / 2, w = i.el.textContent!.length * 4 + 10;
         if (boxes.some((b) => Math.abs(b[0] - x) < b[2] + w && Math.abs(b[1] - y) < 26)) continue;

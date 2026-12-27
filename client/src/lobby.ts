@@ -110,6 +110,8 @@ export class Lobby {
       : problem === 'domain' ? tr('এই ঠিকানা থেকে লগইন এখনো চালু হয়নি।', 'Sign-in is not enabled for this address yet.')
       : problem ? tr('লগইন হয়নি। আবার চেষ্টা করো।', 'The login did not work. Try again.')
       : tr('অনলাইনে খেলতে লগইন করো।', 'Sign in to play online.');
+    $('sound-solo').hidden = !this.solo;
+    if (inRoom) $('sound-panel').hidden = true;
     $('leave').hidden = !this.solo && !inRoom;
     $('leave').textContent = this.solo ? tr('প্রথম পাতা', 'Home') : tr('রুম ছাড়ো', 'Leave room');
     document.body.classList.toggle('in-lobby', phase === 'lobby');

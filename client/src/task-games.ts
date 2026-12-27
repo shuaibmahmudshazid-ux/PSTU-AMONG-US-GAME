@@ -1,4 +1,5 @@
 import { num, tr } from './lang.ts';
+import { sound } from './sound.ts';
 import type { TaskKind } from '../../shared/tasks.ts';
 
 /** Builds one little game in `box` and calls `done` when it is solved. Returns the hint and a function that stops it. */
@@ -10,7 +11,7 @@ const shuffle = <T,>(list: T[]) => {
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
   return list;
 };
-const flash = (e: HTMLElement) => e.animate([{ background: '#a8241f' }, { background: '#a8241f', offset: 0.6 }, {}], 450);
+const flash = (e: HTMLElement) => { sound.play('wrong'); return e.animate([{ background: '#a8241f' }, { background: '#a8241f', offset: 0.6 }, {}], 450); };
 /** Calls `f` with the seconds passed, every frame, until stopped. */
 const loop = (f: (dt: number) => void) => {
   let id = 0, last = performance.now();
