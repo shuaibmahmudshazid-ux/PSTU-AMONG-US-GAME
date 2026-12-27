@@ -1,2 +1,5 @@
 node_modules
 dist
+# reference photos by other people: only on this computer
+photos/*
+!photos/SOURCES.md
