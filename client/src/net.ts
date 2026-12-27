@@ -21,9 +21,11 @@ const URL_ = HOSTED || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${loc
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const TOKEN = 'pstu-rejoin'; // lets a reloaded page back into its game
 
+/** Render's proxy replaces the text of this answer, but keeps its number: 525, the framework's AUTH_FAILED. */
+const needsLogin = (e: any) => e?.message === 'login needed' || [e?.code, e?.status, e?.statusCode].includes(525);
 const explain = (e: unknown) => {
   const { code, message = '' } = (e ?? {}) as { code?: number; message?: string };
-  if (message === 'login needed') return tr('আগে Google দিয়ে লগইন করো।', 'Sign in with Google first.');
+  if (needsLogin(e)) return tr('আগে Google দিয়ে লগইন করো।', 'Sign in with Google first.');
   if (message === 'same account') return tr('এই Google অ্যাকাউন্ট দিয়ে একজন আগেই রুমে আছে।', 'This Google account is already in the room.');
   if (/not found|no rooms|invalid room/i.test(message)) return tr('এই কোডে কোনো রুম নেই।', 'There is no room with this code.');
   if (/locked|full|already/i.test(message)) return tr('রুম ভর্তি, নয়তো খেলা শুরু হয়ে গেছে।', 'The room is full, or the game has already started.');
@@ -136,7 +138,7 @@ export class Net {
     } catch (e) {
       sessionStorage.removeItem(TOKEN);
       if (!quiet) this.error = explain(e);
-      if ((e as Error)?.message === 'login needed') this.onLogin();
+      if (needsLogin(e)) this.onLogin();
       this.onChange();
       return false;
     }
