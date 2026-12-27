@@ -78,12 +78,15 @@ function buildPortalGate(pose: FirstGatePose, boardMat: THREE.Material, logoMat:
 
   const bricks: THREE.BufferGeometry[] = [], solids: THREE.BufferGeometry[] = [], wires: number[] = [];
   type Range = [number, number];
-  const box = (x: Range, y: Range, z: Range) => {
+  const m = pose.mirror ? -1 : 1;
+  const mx = ([x0, x1]: Range): Range => (m < 0 ? [-x1, -x0] : [x0, x1]);
+  const box = (xr: Range, y: Range, z: Range) => {
+    const x = mx(xr);
     const g = new THREE.BoxGeometry(x[1] - x[0], y[1] - y[0], z[1] - z[0]);
     return g.translate((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, (z[0] + z[1]) / 2);
   };
-  const brick = (x: Range, y: Range, z: Range) => {
-    const g = box(x, y, z), uv = g.attributes.uv;
+  const brick = (xr: Range, y: Range, z: Range) => {
+    const x = mx(xr), g = box(xr, y, z), uv = g.attributes.uv;
     const w = x[1] - x[0], h = y[1] - y[0], d = z[1] - z[0];
     [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]].forEach(([u, v], face) => {
       for (let i = face * 4; i < face * 4 + 4; i++) uv.setXY(i, uv.getX(i) * u, (uv.getY(i) * v) / 0.6);
@@ -98,12 +101,13 @@ function buildPortalGate(pose: FirstGatePose, boardMat: THREE.Material, logoMat:
   };
   const solid = (x: Range, y: Range, z: Range, hex: number) => paint(box(x, y, z), hex);
   const cyl = (x: number, y0: number, y1: number, z: number, r: number, hex: number, sides = 12) =>
-    paint(new THREE.CylinderGeometry(r, r, y1 - y0, sides).translate(x, (y0 + y1) / 2, z), hex);
+    paint(new THREE.CylinderGeometry(r, r, y1 - y0, sides).translate(m * x, (y0 + y1) / 2, z), hex);
   const rod = (a: [number, number, number], b: [number, number, number], r: number, hex: number) => {
-    const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p);
+    const ax = m * a[0], bx = m * b[0];
+    const p = new THREE.Vector3(ax, a[1], a[2]), q = new THREE.Vector3(bx, b[1], b[2]), d = q.clone().sub(p);
     const g = new THREE.CylinderGeometry(r, r, d.length(), 8);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
-    paint(g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), hex);
+    paint(g.translate((ax + bx) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), hex);
   };
 
   const { northPillar: np, southPillar: sp, wicketPier: wp, portal, northWall: nw, southWall: sw, guard } = FIRST_GATE;
@@ -119,12 +123,14 @@ function buildPortalGate(pose: FirstGatePose, boardMat: THREE.Material, logoMat:
   solid([sp.x1, wp.x0], [2.02, 2.28], [-0.22, 0.22], WHITE);
   // Sloped cap stepping down from south pillar height (2.45) to wicket pier (2.05)
   const cap = new THREE.BufferGeometry();
-  const v = [
-    sp.x1, 2.28, 0.24, wp.x0, 2.02, 0.24, sp.x1, 2.48, 0.24,
-    sp.x1, 2.28, -0.24, sp.x1, 2.48, -0.24, wp.x0, 2.02, -0.24,
-    sp.x1, 2.48, 0.24, wp.x0, 2.02, 0.24, wp.x0, 2.02, -0.24,
-    sp.x1, 2.48, 0.24, wp.x0, 2.02, -0.24, sp.x1, 2.48, -0.24,
+  const sx = m * sp.x1, wx = m * wp.x0;
+  const tris: [number, number, number][][] = [
+    [[sx, 2.28, 0.24], [wx, 2.02, 0.24], [sx, 2.48, 0.24]],
+    [[sx, 2.28, -0.24], [sx, 2.48, -0.24], [wx, 2.02, -0.24]],
+    [[sx, 2.48, 0.24], [wx, 2.02, 0.24], [wx, 2.02, -0.24]],
+    [[sx, 2.48, 0.24], [wx, 2.02, -0.24], [sx, 2.48, -0.24]],
   ];
+  const v = tris.flatMap(([a, b, c]) => (m < 0 ? [...a, ...c, ...b] : [...a, ...b, ...c]));
   cap.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   cap.computeVertexNormals();
   paint(cap, WHITE);
@@ -160,7 +166,7 @@ function buildPortalGate(pose: FirstGatePose, boardMat: THREE.Material, logoMat:
     }
     for (const t of [0.35, 0.65, 0.95]) {
       const wy = h + 0.08 + 0.57 * t, wz = 0.22 * t;
-      wires.push(w.x0, wy, wz, w.x1, wy, wz);
+      wires.push(m * w.x0, wy, wz, m * w.x1, wy, wz);
     }
   }
 
@@ -195,20 +201,20 @@ function buildPortalGate(pose: FirstGatePose, boardMat: THREE.Material, logoMat:
   // Fascia signboards on BOTH road-facing and inner faces
   const fTex = fasciaTexture(pose.label), fMat = new THREE.MeshLambertMaterial({ map: fTex });
   const northSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(rz1 - rz0 - 0.16, g.fascia - 0.04).rotateY(-Math.PI / 2).translate(rx0 - 0.015, g.height + g.fascia / 2, (rz0 + rz1) / 2),
+    new THREE.PlaneGeometry(rz1 - rz0 - 0.16, g.fascia - 0.04).rotateY(-m * Math.PI / 2).translate(m * (rx0 - 0.015), g.height + g.fascia / 2, (rz0 + rz1) / 2),
     fMat,
   );
   const eastSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(rx1 - rx0 - 0.16, g.fascia - 0.04).rotateY(Math.PI).translate((rx0 + rx1) / 2, g.height + g.fascia / 2, rz0 - 0.015),
+    new THREE.PlaneGeometry(rx1 - rx0 - 0.16, g.fascia - 0.04).rotateY(Math.PI).translate(m * (rx0 + rx1) / 2, g.height + g.fascia / 2, rz0 - 0.015),
     fMat,
   );
   group.add(northSign, eastSign);
 
   // 6. Open steel vehicle leaves (2x2 diagonal slats) + open pedestrian wicket door
   const vehicleLeaves = FIRST_LEAVES.filter((l) => !l.wicket).map((l) =>
-    new THREE.PlaneGeometry(l.length, l.height).rotateY(Math.PI / 2).translate(l.x, l.height / 2 + 0.05, -l.length / 2));
+    new THREE.PlaneGeometry(l.length, l.height).rotateY(Math.PI / 2).translate(m * l.x, l.height / 2 + 0.05, -l.length / 2));
   const wicketLeaves = FIRST_LEAVES.filter((l) => l.wicket).map((l) =>
-    new THREE.PlaneGeometry(l.length, l.height).rotateY(Math.PI / 2).translate(l.x, l.height / 2 + 0.05, -l.length / 2));
+    new THREE.PlaneGeometry(l.length, l.height).rotateY(Math.PI / 2).translate(m * l.x, l.height / 2 + 0.05, -l.length / 2));
 
   group.add(
     new THREE.Mesh(mergeGeometries(bricks), new THREE.MeshLambertMaterial({ map: brickTexture() })),

@@ -21,7 +21,7 @@ export const FIRST_LEAVES = [
   { x: FIRST_GATE.wicketPier.x0 - 0.05, length: 1.0, height: 2.0, wicket: true },
 ];
 
-export interface FirstGatePose { at: Pt; angle: number; label: string }
+export interface FirstGatePose { at: Pt; angle: number; label: string; mirror?: boolean }
 
 /** Stands across University Road at both the west entrance (First Gate) and the east bazar entrance (Second Gate). */
 export function portalGatePoses(map: GameMap): FirstGatePose[] {
@@ -39,25 +39,27 @@ export function portalGatePoses(map: GameMap): FirstGatePose[] {
     const a = r.points[r.points.length - 2], b = r.points[r.points.length - 1];
     const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
     const t = Math.max(0.1, (len - 2.2) / len);
-    poses.push({ at: [a[0] + dx * t, a[1] + dz * t], angle: Math.atan2(dx, dz), label: 'দ্বিতীয় গেট' });
+    poses.push({ at: [a[0] + dx * t, a[1] + dz * t], angle: Math.atan2(dx, dz), label: 'দ্বিতীয় গেট', mirror: true });
   }
   return poses;
 }
 
 export const firstGatePose = (map: GameMap): FirstGatePose | null => portalGatePoses(map)[0] ?? null;
 
-export function firstGateToWorld({ at, angle }: FirstGatePose, x: number, z: number): Pt {
-  const s = Math.sin(angle), c = Math.cos(angle);
-  return [at[0] + x * c + z * s, at[1] - x * s + z * c];
+export function firstGateToWorld({ at, angle, mirror }: FirstGatePose, x: number, z: number): Pt {
+  const mx = mirror ? -x : x, s = Math.sin(angle), c = Math.cos(angle);
+  return [at[0] + mx * c + z * s, at[1] - mx * s + z * c];
 }
 
 export function firstGateObstacles(map: GameMap): Obstacle[] {
   const { northPillar, southPillar, wicketPier, northWall, southWall, guard } = FIRST_GATE;
   return portalGatePoses(map).flatMap((pose) => {
-    const box = (x0: number, x1: number, z0: number, z1: number, height: number): Obstacle => ({
-      height,
-      ring: ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as Pt[]).map(([x, z]) => firstGateToWorld(pose, x, z)),
-    });
+    const box = (x0: number, x1: number, z0: number, z1: number, height: number): Obstacle => {
+      const pts: Pt[] = pose.mirror
+        ? [[x1, z0], [x0, z0], [x0, z1], [x1, z1]]
+        : [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+      return { height, ring: pts.map(([x, z]) => firstGateToWorld(pose, x, z)) };
+    };
     return [
       box(northPillar.x0, northPillar.x1, -northPillar.depth / 2, northPillar.depth / 2, northPillar.height),
       box(southPillar.x0, southPillar.x1, -southPillar.depth / 2, southPillar.depth / 2, southPillar.height),
