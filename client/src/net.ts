@@ -148,7 +148,7 @@ export class Net {
 
   /** During a game the same fence as on the server. */
   private fit(s?: NetState) {
-    const zone = s && !['lobby', 'countdown'].includes(s.phase) ? ZONE_BY_ID.get(s.zone) : undefined, id = zone?.id ?? '';
+    const zone = s && !['lobby', 'tour', 'countdown'].includes(s.phase) ? ZONE_BY_ID.get(s.zone) : undefined, id = zone?.id ?? '';
     if (id === this.fence) return;
     this.fence = id; this.me.world = zone ? this.world.fenced(zone.rect) : this.world;
   }
@@ -159,7 +159,7 @@ export class Net {
     room?.leave();
     this.onChange();
   }
-  send(type: 'start' | 'set' | 'stop' | 'color' | 'look' | 'kill' | 'report' | 'vote' | 'chat' | 'task' | 'done' | 'call' | 'voice' | 'signal', value?: unknown) { if (!this.lost) this.room?.send(type, value); }
+  send(type: 'start' | 'set' | 'stop' | 'color' | 'look' | 'kill' | 'report' | 'vote' | 'chat' | 'task' | 'done' | 'call' | 'voice' | 'signal' | 'teleport', value?: unknown) { if (!this.lost) this.room?.send(type, value); }
 
   /** Puts the player somewhere at once. Only when alone: in a room the server decides. */
   put(at: [number, number]) { place(this.me, at); this.settle(); }

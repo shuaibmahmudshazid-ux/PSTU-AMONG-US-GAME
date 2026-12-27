@@ -76,7 +76,10 @@ const input = new Input(canvas, $('stick'), $('run'), $('jump'), $('top'));
 const view = new MapView(map, $<HTMLCanvasElement>('minimap'), $<HTMLCanvasElement>('bigcanvas'), $('bigmap'));
 const labels = new Labels(map, $('labels'), ZONES.map((z) => ({ name: ['ইমার্জেন্সি বাটন', 'Emergency button'] as [string, string], at: z.table, y: 1.9 })));
 input.onMap = () => view.toggle();
-view.onTeleport = (x, z) => { if (!net.room) net.put(world.nearestFree(x, z)); }; // only when alone
+view.onTeleport = (x, z) => {
+  if (!net.room) net.put(world.nearestFree(x, z));
+  else if (net.inTour) net.send('teleport', [x, z]);
+};
 
 const net = new Net(world);
 net.put([sx, sz]);
@@ -103,7 +106,7 @@ net.onChange = () => {
   $('top').hidden = noTop; input.canTop = !noTop;
   if (noTop && input.topView) input.toggleTop();
   if (net.room) others.receive(net.players, net.id, net.role?.mates); else others.clear();
-  $('bigmap-text').textContent = net.room ? tr('ক্যাম্পাসের ম্যাপ', 'Map of the campus') : tr('যেখানে যেতে চাও, ম্যাপে ক্লিক করো', 'Click where you want to go');
+  $('bigmap-text').textContent = !net.room || net.inTour ? tr('যেখানে যেতে চাও, ম্যাপে ক্লিক করো', 'Click where you want to go') : tr('ক্যাম্পাসের ম্যাপ', 'Map of the campus');
   lobby.draw();
   match.receive();
   sounds.receive();
@@ -236,6 +239,11 @@ renderer.setAnimationLoop((now) => {
   sounds.update(dt, player.speed, air, !lobby.walking, [...voice.talking()].some((id) => id !== net.id));
   voice.update(input.topView ? 0 : input.yaw); voiceUi.update();
   view.marks = tasks.todo; view.zone = net.inGame ? net.zone ?? null : null;
+  view.peers = net.inTour
+    ? [...net.players.entries()]
+        .filter(([id, p]) => id !== net.id && p.online)
+        .map(([, p]) => ({ name: p.name, x: p.x, z: p.z, heading: p.heading, color: COLORS[p.color] ?? 0x22d3ee }))
+    : [];
   fence.update(view.zone?.rect ?? null, x, z, input.topView);
   clock.value += dt;
   sky.position.copy(camera.position); sky.visible = !input.topView;
@@ -245,7 +253,7 @@ renderer.setAnimationLoop((now) => {
   updateShadow(x, z, input.topView);
   labels.update(camera, x, z, input.topView);
   wardrobe.update(renderer);
-  if (!view.open) view.update(x, z, model.root.rotation.y);
+  view.update(x, z, model.root.rotation.y);
   waterRefl?.update(renderer, scene, camera, input.topView);
   postFx.render();
 

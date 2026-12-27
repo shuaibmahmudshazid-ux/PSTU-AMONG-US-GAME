@@ -1,4 +1,4 @@
-import { placeName } from './lang.ts';
+import { lang, placeName } from './lang.ts';
 import type { GameMap, Pt } from '../../shared/map.ts';
 import type { PlayZone, Rect } from '../../shared/zones.ts';
 
@@ -30,11 +30,16 @@ function draw(map: GameMap, scale: number): HTMLCanvasElement {
   return c;
 }
 
+export interface MapPeer { name: string; x: number; z: number; heading: number; color: number }
+
 export class MapView {
   onTeleport = (_x: number, _z: number) => {};
   zone: PlayZone | null = null; // during a game
   marks: Pt[] = []; // open tasks
+  peers: MapPeer[] = []; // other players shown in explore-together mode
   private image: HTMLCanvasElement;
+  private bigBase: HTMLCanvasElement | null = null;
+  private bigZoneKey = '';
   private small: CanvasRenderingContext2D;
   private big: CanvasRenderingContext2D;
   private fit = { k: 1, ox: 0, oy: 0 };
@@ -47,8 +52,8 @@ export class MapView {
     this.big = bigCanvas.getContext('2d')!;
     small.addEventListener('click', () => this.toggle());
     panel.querySelector('button')!.addEventListener('click', () => this.toggle());
-    addEventListener('resize', () => this.open && this.drawBig());
-    visualViewport?.addEventListener('resize', () => this.open && this.drawBig());
+    addEventListener('resize', () => { this.bigBase = null; if (this.open) this.drawBig(); });
+    visualViewport?.addEventListener('resize', () => { this.bigBase = null; if (this.open) this.drawBig(); });
     addEventListener('keydown', (e) => e.code === 'Escape' && this.open && this.toggle());
     bigCanvas.addEventListener('click', (e) => {
       const r = bigCanvas.getBoundingClientRect();
@@ -91,8 +96,25 @@ export class MapView {
     g.fillStyle = '#e0281f'; g.strokeStyle = '#fff'; g.lineWidth = r * 0.45; g.fill(); g.stroke();
   }
 
+  /** Another player in explore-together mode: colored dot with white ring and name tag. */
+  private peer(g: CanvasRenderingContext2D, x: number, y: number, r: number, color: number, name: string, showName: boolean) {
+    const hex = `#${color.toString(16).padStart(6, '0')}`;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = hex; g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, r * 0.32); g.fill(); g.stroke();
+    if (!showName || !name) return;
+    const fs = Math.max(11, Math.round(r * 1.45));
+    g.font = `700 ${fs}px system-ui, "Noto Sans Bengali", sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    const w = g.measureText(name).width + 8, ty = y + r + 3;
+    g.fillStyle = 'rgba(13, 27, 33, 0.82)';
+    g.beginPath(); g.roundRect(x - w / 2, ty - 1, w, fs + 4, 4); g.fill();
+    g.fillStyle = '#fff';
+    g.fillText(name, x, ty + 1);
+  }
+
   update(x: number, z: number, heading: number) {
     this.at = { x, z, heading };
+    if (this.open) { this.drawBig(); return; }
     const { minX, minZ } = this.map.bounds, g = this.small, span = 220; // meters shown
     g.fillStyle = '#c9d8ac'; g.fillRect(0, 0, 360, 360);
     const k = 360 / span;
@@ -108,42 +130,61 @@ export class MapView {
       const edge = (v: number) => Math.max(18, Math.min(342, 180 + v * k));
       this.mark(g, edge(mx - x), edge(mz - z), 15);
     }
+    for (const p of this.peers) {
+      const px = 180 + (p.x - x) * k, py = 180 + (p.z - z) * k;
+      const inside = px >= 16 && px <= 344 && py >= 16 && py <= 344;
+      const cx = Math.max(16, Math.min(344, px)), cy = Math.max(16, Math.min(344, py));
+      this.peer(g, cx, cy, inside ? 10 : 8, p.color, p.name, inside);
+    }
     this.arrow(g, 180, 180, heading, 14);
   }
 
   private drawBig() {
     const c = this.bigCanvas, g = this.big, dpr = Math.min(devicePixelRatio, 2);
-    const all = this.map.bounds, r = this.zone?.rect, { minX, maxX, minZ, maxZ } = r ? { minX: r[0] - 20, minZ: r[1] - 20, maxX: r[2] + 20, maxZ: r[3] + 20 } : all;
-    c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr;
-    const k = Math.min(c.width / (maxX - minX), c.height / (maxZ - minZ));
-    const ox = (c.width - (maxX + minX) * k) / 2, oy = (c.height - (maxZ + minZ) * k) / 2;
-    this.fit = { k, ox, oy };
-    g.fillStyle = '#c9d8ac'; if (r) g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(this.image, all.minX * k + ox, all.minZ * k + oy, (all.maxX - all.minX) * k, (all.maxZ - all.minZ) * k);
-    g.font = `600 ${11 * dpr}px system-ui, "Noto Sans Bengali", sans-serif`;
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3 * dpr;
-    g.strokeStyle = '#fffffff0'; g.fillStyle = '#14262e';
-    // Important names first; a name that would overlap another is skipped.
-    const names = [
-      ...this.map.points.filter((p) => p.kind !== 'place').map((p) => ({ name: placeName(p.name), at: p.at })),
-      ...this.map.buildings.filter((b) => b.kind !== 'other').map((b) => ({ name: placeName(b.name), at: b.center })),
-      ...this.map.water.map((w) => ({ name: placeName(w.name), at: w.center })),
-      ...this.map.areas.map((a) => ({ name: placeName(a.name), at: a.center })),
-      ...this.map.buildings.filter((b) => b.kind === 'other').map((b) => ({ name: placeName(b.name), at: b.center })),
-    ].filter((n) => n.name);
-    const used: number[][] = [];
-    for (const n of names) {
-      const x = n.at[0] * k + ox, y = n.at[1] * k + oy, w = g.measureText(n.name).width / 2 + 3 * dpr, h = 8 * dpr;
-      if (used.some((u) => Math.abs(u[0] - x) < u[2] + w && Math.abs(u[1] - y) < h * 2)) continue;
-      used.push([x, y, w]);
-      g.strokeText(n.name, x, y); g.fillText(n.name, x, y);
+    const w = Math.max(1, Math.round(c.clientWidth * dpr)), h = Math.max(1, Math.round(c.clientHeight * dpr));
+    const zoneKey = `${w}x${h}:${this.zone?.id ?? ''}:${lang}`;
+    if (!this.bigBase || this.bigZoneKey !== zoneKey) {
+      this.bigZoneKey = zoneKey;
+      const all = this.map.bounds, r = this.zone?.rect, { minX, maxX, minZ, maxZ } = r ? { minX: r[0] - 20, minZ: r[1] - 20, maxX: r[2] + 20, maxZ: r[3] + 20 } : all;
+      const base = document.createElement('canvas');
+      base.width = w; base.height = h;
+      const bg = base.getContext('2d')!;
+      const k = Math.min(w / (maxX - minX), h / (maxZ - minZ));
+      const ox = (w - (maxX + minX) * k) / 2, oy = (h - (maxZ + minZ) * k) / 2;
+      this.fit = { k, ox, oy };
+      bg.fillStyle = '#c9d8ac'; if (r) bg.fillRect(0, 0, w, h);
+      bg.drawImage(this.image, all.minX * k + ox, all.minZ * k + oy, (all.maxX - all.minX) * k, (all.maxZ - all.minZ) * k);
+      bg.font = `600 ${11 * dpr}px system-ui, "Noto Sans Bengali", sans-serif`;
+      bg.textAlign = 'center'; bg.textBaseline = 'middle'; bg.lineWidth = 3 * dpr;
+      bg.strokeStyle = '#fffffff0'; bg.fillStyle = '#14262e';
+      // Important names first; a name that would overlap another is skipped.
+      const names = [
+        ...this.map.points.filter((p) => p.kind !== 'place').map((p) => ({ name: placeName(p.name), at: p.at })),
+        ...this.map.buildings.filter((b) => b.kind !== 'other').map((b) => ({ name: placeName(b.name), at: b.center })),
+        ...this.map.water.map((w) => ({ name: placeName(w.name), at: w.center })),
+        ...this.map.areas.map((a) => ({ name: placeName(a.name), at: a.center })),
+        ...this.map.buildings.filter((b) => b.kind === 'other').map((b) => ({ name: placeName(b.name), at: b.center })),
+      ].filter((n) => n.name);
+      const used: number[][] = [];
+      for (const n of names) {
+        const x = n.at[0] * k + ox, y = n.at[1] * k + oy, tw = bg.measureText(n.name).width / 2 + 3 * dpr, th = 8 * dpr;
+        if (used.some((u) => Math.abs(u[0] - x) < u[2] + tw && Math.abs(u[1] - y) < th * 2)) continue;
+        used.push([x, y, tw]);
+        bg.strokeText(n.name, x, y); bg.fillText(n.name, x, y);
+      }
+      if (this.zone) {
+        const { rect: [x0, z0, x1, z1], table } = this.zone;
+        this.edge(bg, [x0 * k + ox, z0 * k + oy, x1 * k + ox, z1 * k + oy], 3 * dpr);
+        this.dot(bg, table[0] * k + ox, table[1] * k + oy, 7 * dpr);
+      }
+      this.bigBase = base;
     }
-    if (this.zone) {
-      const { rect: [x0, z0, x1, z1], table } = this.zone;
-      this.edge(g, [x0 * k + ox, z0 * k + oy, x1 * k + ox, z1 * k + oy], 3 * dpr);
-      this.dot(g, table[0] * k + ox, table[1] * k + oy, 7 * dpr);
-    }
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const { k, ox, oy } = this.fit;
+    g.clearRect(0, 0, w, h);
+    g.drawImage(this.bigBase, 0, 0);
     for (const [x, z] of this.marks) this.mark(g, x * k + ox, z * k + oy, 9 * dpr);
+    for (const p of this.peers) this.peer(g, p.x * k + ox, p.z * k + oy, 7.5 * dpr, p.color, p.name, true);
     this.arrow(g, this.at.x * k + ox, this.at.z * k + oy, this.at.heading, 10 * dpr);
   }
 }

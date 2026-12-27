@@ -173,8 +173,10 @@ export class Lobby {
     const all = [...s!.players.entries()], online = all.filter(([, p]) => p.online).length, missing = MIN_PLAYERS - online;
     $('count-number').textContent = num(s!.countdown);
     $('count-zone').textContent = say(net.zone?.name);
-    $('hud-text').textContent = `${say(net.zone?.name)} · ${num(online)} ${tr('জন', 'players')}`;
-    $('stop').hidden = !net.isHost;
+    $('hud-text').textContent = phase === 'tour'
+      ? `${tr('সম্পূর্ণ ক্যাম্পাস', 'Full Campus')} · ${num(online)} ${tr('জন', 'online')}`
+      : `${say(net.zone?.name)} · ${num(online)} ${tr('জন', 'players')}`;
+    $('stop').hidden = !net.isHost || phase === 'tour';
     if (phase !== 'lobby') return;
     $('room-code').textContent = net.room!.roomId;
     $('room-count').textContent = num(tr(`${online} জন আছে · কমপক্ষে ${MIN_PLAYERS}, সর্বোচ্চ ${MAX_PLAYERS}`, `${online} here · at least ${MIN_PLAYERS}, at most ${MAX_PLAYERS}`));

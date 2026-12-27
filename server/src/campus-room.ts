@@ -94,9 +94,16 @@ export class CampusRoom extends Room<{ state: State }> {
       if (client.sessionId === this.state.host && this.state.phase === 'lobby' && this.ready() >= MIN_PLAYERS) this.beginCountdown();
     });
     this.onMessage('stop', (client: Client) => {
-      if (client.sessionId !== this.state.host || this.state.phase === 'lobby') return;
+      if (client.sessionId !== this.state.host || this.state.phase === 'lobby' || this.state.phase === 'tour') return;
       if (this.state.phase !== 'countdown') [...this.state.players.values()].forEach((p, i) => { place(p, lobbySpot(world, map, i)); p.heading = Math.PI; });
       this.toLobby();
+    });
+    this.onMessage('teleport', (client: Client, at: unknown) => {
+      if (this.state.phase !== 'tour' || !Array.isArray(at) || at.length !== 2) return;
+      const [x, z] = at, p = this.state.players.get(client.sessionId), h = this.hidden.get(client.sessionId);
+      if (!p || !h || !Number.isFinite(x) || !Number.isFinite(z)) return;
+      place(p, world.nearestFree(x, z));
+      h.queue = [];
     });
     this.onMessage('sync', (client: Client) => this.sendRole(client)); // asked for after joining and after a page reload
     this.onMessage('kill', (client: Client, target: unknown) => this.kill(client.sessionId, String(target)));
@@ -240,7 +247,7 @@ export class CampusRoom extends Room<{ state: State }> {
     for (const c of this.clients) this.sendRole(c);
   }
 
-  private get inGame() { return !['lobby', 'countdown'].includes(this.state.phase); }
+  private get inGame() { return !['lobby', 'tour', 'countdown'].includes(this.state.phase); }
 
   /** Tells one player their own role, and an impostor who the others are. */
   private sendRole(client: Client) {
