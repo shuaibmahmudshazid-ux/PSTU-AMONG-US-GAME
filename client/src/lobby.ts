@@ -72,7 +72,7 @@ export class Lobby {
 
   draw() {
     const { net } = this, s = net.state, inRoom = !!net.room && !!s?.players, phase = inRoom ? s!.phase : '';
-    const now = JSON.stringify([lang, phase, this.solo, this.busy, net.lost, net.error, net.id, s?.host, s?.countdown, s?.zone, s?.pick, s?.voteTime, s?.killTime,
+    const now = JSON.stringify([lang, phase, this.solo, this.busy, net.waking, net.lost, net.error, net.id, s?.host, s?.countdown, s?.zone, s?.pick, s?.voteTime, s?.killTime,
       [...net.players.values()].map((p) => [p.name, p.color, p.online])]);
     if (now === this.shown) return; // positions change 20 times a second, this screen does not
     this.shown = now;
@@ -84,7 +84,7 @@ export class Lobby {
     $('error').textContent = net.error;
     $('error').hidden = !net.error;
     for (const id of ['create', 'join']) $<HTMLButtonElement>(id).disabled = this.busy;
-    $('create').textContent = this.busy ? tr('অপেক্ষা করো…', 'Please wait…') : tr('নতুন রুম খোলো', 'Create a room');
+    $('create').textContent = this.busy && net.waking ? tr('সার্ভার জাগছে, ১ মিনিট লাগতে পারে…', 'Waking the server, up to a minute…') : this.busy ? tr('অপেক্ষা করো…', 'Please wait…') : tr('নতুন রুম খোলো', 'Create a room');
     $('leave').hidden = !this.solo && !inRoom;
     $('leave').textContent = this.solo ? tr('প্রথম পাতা', 'Home') : tr('রুম ছাড়ো', 'Leave room');
     document.body.classList.toggle('in-lobby', phase === 'lobby');

@@ -1,5 +1,8 @@
 node_modules
 dist
+.env
+.env.*
+!.env.example
 # reference photos by other people: only on this computer
 photos/*
 !photos/SOURCES.md

@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch --import ./json-hook.mjs src/index.ts",
-    "start": "node --import ./json-hook.mjs src/index.ts",
+    "dev": "node --watch --env-file-if-exists=.env --import ./json-hook.mjs src/index.ts",
+    "start": "node --env-file-if-exists=.env --import ./json-hook.mjs src/index.ts",
     "check": "tsc --noEmit",
     "test": "node --import ./json-hook.mjs test/bots.ts",
     "test:physics": "node --import ./json-hook.mjs test/physics.ts",

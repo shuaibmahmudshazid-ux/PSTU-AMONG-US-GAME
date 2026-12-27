@@ -1,0 +1,16 @@
+# Game server on Render: dashboard -> New -> Blueprint -> this repository. Guide: DEPLOY.md
+services:
+  - type: web
+    name: pstu-among-us-server
+    runtime: node
+    region: singapore # nearest to Bangladesh; cannot be changed later
+    plan: free        # sleeps after 15 quiet minutes; a paid plan stays awake
+    numInstances: 1   # rooms live in the memory of one process, never use more
+    buildCommand: cd server && npm ci --omit=dev
+    startCommand: cd server && exec node --import ./json-hook.mjs src/index.ts
+    healthCheckPath: /
+    buildFilter: # a new version ends the running games, so only when the server changed
+      paths: [server/src/**, server/package*.json, server/json-hook.mjs, shared/**, render.yaml]
+    envVars:
+      - key: NODE_VERSION
+        value: "26.15.0"

@@ -16,7 +16,9 @@ interface NetState {
   caller: string; found: string; votes: Map<string, string>; out: string; outImpostor: boolean; tasksDone: number; tasksTotal: number; winner: Winner; impostors: Iterable<string>;
 }
 
-const URL_ = import.meta.env.VITE_SERVER_URL || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname}:${DEFAULT_PORT}`;
+const HOSTED = String(import.meta.env.VITE_SERVER_URL ?? '').trim().replace(/^http/, 'ws').replace(/\/+$/, '');
+const URL_ = HOSTED || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname}:${DEFAULT_PORT}`;
+const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const TOKEN = 'pstu-rejoin'; // lets a reloaded page back into its game
 
 const explain = (e: unknown) => {
@@ -30,6 +32,7 @@ const explain = (e: unknown) => {
 export class Net {
   room: Room<any, NetState> | null = null;
   lost = false;                       // line broken, trying again
+  waking = false;                     // a free server sleeps when nobody plays; it needs about a minute
   error = '';
   role: Role | null = null;           // only the own role is known
   private fence = '';                 // zone the own movement is kept in
@@ -46,7 +49,17 @@ export class Net {
   private slip = { x: 0, z: 0 };      // correction still being smoothed away
   private spare = 0;
 
-  constructor(private world: CollisionWorld) { this.me = new Predictor(world); }
+  constructor(private world: CollisionWorld) { this.me = new Predictor(world); void this.wake(); } // already while the name is typed
+
+  private async wake() {
+    if (!HOSTED) return;
+    const end = performance.now() + 100_000, slow = setTimeout(() => { this.waking = true; this.onChange(); }, 2500);
+    while (performance.now() < end) {
+      try { if ((await fetch(HOSTED.replace(/^ws/, 'http'), { cache: 'no-store', signal: AbortSignal.timeout(75_000) })).ok) break; } catch { /* not yet */ }
+      await wait(2000);
+    }
+    clearTimeout(slow); this.waking = false; this.onChange();
+  }
 
   get id() { return this.room?.sessionId ?? ''; }
   get state() { return this.room?.state; }
@@ -72,6 +85,7 @@ export class Net {
   private async enter(open: (c: Client) => Promise<Room<any, any>>, quiet = false): Promise<boolean> {
     this.error = '';
     try {
+      await this.wake();
       const room = await open(new Client(URL_));
       let placed = false;
       this.me.reset(); this.role = null;
