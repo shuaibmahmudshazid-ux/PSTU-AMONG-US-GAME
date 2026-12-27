@@ -167,7 +167,7 @@ function addLandmarks(scene: THREE.Scene, map: GameMap) {
 export function buildScene(map: GameMap, maxAnisotropy: number): THREE.Scene {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 90, 440);
+  scene.fog = new THREE.Fog(SKY, 110, 560);
   scene.add(new THREE.HemisphereLight(0xdcecff, 0x9a9468, 1.75));
   const sun = new THREE.DirectionalLight(0xffebc8, 2.9);
   sun.name = 'sun';
