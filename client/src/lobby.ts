@@ -16,9 +16,11 @@ export class Lobby {
   private busy = true; // a reloaded page first tries to get back into its game
   private name = $<HTMLInputElement>('name');
   private code = $<HTMLInputElement>('code');
+  private cardId = localStorage.getItem('pstu-card') ?? `26${String(Math.floor(Math.random() * 1e5)).padStart(5, '0')}`; // only for show
   private login = new Login(() => this.signedIn());
 
   constructor(private net: Net, wardrobe: { look: number }, private onSolo: () => void) {
+    localStorage.setItem('pstu-card', this.cardId);
     this.name.value = localStorage.getItem('pstu-name') ?? '';
     net.token = () => this.login.token();
     net.onLogin = () => void this.login.out();
@@ -36,9 +38,7 @@ export class Lobby {
     $('leave').addEventListener('click', () => this.home());
     addEventListener('popstate', () => { // the back button of the phone or the browser
       if (!this.inside) return;
-      // A press by mistake must not throw anybody out of a running game.
-      if (net.inGame && !confirm(tr('খেলা ছেড়ে প্রথম পাতায় যাবে?', 'Leave the game and go to the first page?'))) history.pushState({ pstu: true }, '');
-      else this.home();
+      if (!this.home()) history.pushState({ pstu: true }, '');
     });
     $('start').addEventListener('click', () => net.send('start'));
     $('stop').addEventListener('click', () => net.send('stop'));
@@ -71,8 +71,11 @@ export class Lobby {
     net.rejoin().then(() => { this.busy = false; this.draw(); });
   }
 
+  /** Back to the first page. A press by mistake must not throw anybody out of a running game. */
   private home() {
+    if (this.net.inGame && !confirm(tr('খেলা ছেড়ে প্রথম পাতায় যাবে?', 'Leave the game and go to the first page?'))) return false;
     if (this.solo) { this.solo = false; this.draw(); } else this.net.leave();
+    return true;
   }
 
   /** One history entry while inside, so that "back" has somewhere to go. */
@@ -119,6 +122,8 @@ export class Lobby {
     $('create').hidden = $('join-form').hidden = !this.login.ready;
     $('login').hidden = this.login.ready;
     $('google-in').hidden = !this.login.signedIn;
+    $('card-stamp').textContent = this.login.signedIn ? 'VERIFIED' : 'GUEST'; $('card-stamp').classList.toggle('good', this.login.signedIn);
+    $('card-id').textContent = this.cardId;
     $('google-name').textContent = tr('Google এ লগইন করা আছে', 'Signed in with Google') + (this.login.name ? ` · ${this.login.name}` : '');
     const google = $<HTMLButtonElement>('google-button'), { problem } = this.login;
     google.hidden = this.login.inApp || problem === 'load';
@@ -133,7 +138,8 @@ export class Lobby {
     $('sound-solo').hidden = !this.solo;
     if (inRoom) $('sound-panel').hidden = true;
     $('leave').hidden = !this.solo && !inRoom;
-    $('leave').textContent = this.solo ? tr('← প্রথম পাতা', '← Home') : tr('← রুম ছাড়ো', '← Leave room');
+    $('leave').title = $('leave').ariaLabel = this.solo ? tr('প্রথম পাতা', 'Home') : tr('রুম ছাড়ো', 'Leave room');
+    document.body.classList.toggle('inside', inRoom || this.solo);
     document.body.classList.toggle('in-lobby', phase === 'lobby');
     document.body.classList.toggle('in-game', phase === 'playing');
     if (this.solo) { $('hud-text').textContent = tr('একা ঘুরছ', 'Exploring alone'); $('stop').hidden = true; }

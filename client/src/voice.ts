@@ -1,5 +1,6 @@
 import type { CollisionWorld } from '../../shared/collision.ts';
 import { type Letter, loudness, type Signal, VOICE, type VoicePeer, type VoiceState } from '../../shared/voice.ts';
+import { CleanVoice } from './clean-voice.ts';
 import type { Net } from './net.ts';
 
 const TALKING = 0.012;                 // level that counts as speech
@@ -9,7 +10,7 @@ const MESSAGE = 12000;                 // characters in one message to the serve
 /** ready = the microphone works; the others say why not. */
 export type MicStatus = 'off' | 'asking' | 'ready' | 'denied' | 'missing' | 'busy' | 'insecure' | 'unsupported';
 export type VoiceMode = 'open' | 'push';
-interface Settings { mode: VoiceMode; mic: boolean; volume: number; device: string }
+interface Settings { mode: VoiceMode; mic: boolean; volume: number; device: string; clean: boolean }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Asks browsers to send speech frugally: pauses cost almost nothing, lost packets are repaired. */
@@ -154,7 +155,7 @@ class Link {
 
 /** Voice chat of this player. Works by itself once `update` runs every frame. */
 export class Voice {
-  readonly settings: Settings = { mode: 'open', mic: false, volume: 1, device: '' };
+  readonly settings: Settings = { mode: 'open', mic: false, volume: 1, device: '', clean: true };
   readonly muted = new Set<string>();  // players this one does not want to hear
   deaf = false;                        // hear nobody
   pressed = false;                     // push-to-talk
@@ -172,6 +173,7 @@ export class Voice {
   private stream: MediaStream | null = null;
   private micSource?: MediaStreamAudioSourceNode;
   private own?: Level;
+  private clean: CleanVoice | null = null; // the microphone without noise
   private request = 0;                 // number of the last getUserMedia call
   private letters: Letter[] = [];
   private release = 0;
@@ -183,7 +185,7 @@ export class Voice {
     net.onVoice = (s) => this.receive(s);
     net.onSignal = (l) => { const p = this.links.get(l.id); if (p?.info.key === l.key) p.receive(l.signal); };
     // Browsers only play sound after the first click or key.
-    for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, () => { if (this.room && this.ctx?.state !== 'running') this.ctx?.resume().then(() => this.onChange(), () => {}); }, { passive: true });
+    for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, () => { this.clean?.resume(); if (this.room && this.ctx?.state !== 'running') this.ctx?.resume().then(() => this.onChange(), () => {}); }, { passive: true });
     navigator.mediaDevices?.addEventListener?.('devicechange', () => this.listDevices());
     addEventListener('blur', () => this.press(false));
   }
@@ -211,6 +213,7 @@ export class Voice {
   setMode(mode: VoiceMode) { this.settings.mode = mode; this.pressed = false; this.apply(); this.save(); }
   setVolume(v: number) { this.settings.volume = v; this.save(); }
   setDevice(id: string) { this.settings.device = id; this.save(); if (this.settings.mic) this.openMic(); }
+  setClean(on: boolean) { this.settings.clean = on; this.save(); if (this.settings.mic && this.mic === 'ready') this.openMic(); }
   toggleDeaf() { this.deaf = !this.deaf; this.onChange(); }
   toggleMute(id: string) { if (!this.muted.delete(id)) this.muted.add(id); this.onChange(); }
 
@@ -220,7 +223,9 @@ export class Voice {
     const n = ++this.request, media = navigator.mediaDevices;
     if (!media?.getUserMedia) { this.mic = isSecureContext ? 'unsupported' : 'insecure'; this.onChange(); return; }
     this.mic = 'asking'; this.onChange();
-    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+    const clean = this.settings.clean && await CleanVoice.possible();
+    if (n !== this.request) return;
+    const audio = { echoCancellation: true, noiseSuppression: !clean, autoGainControl: true, channelCount: 1 };
     const ask = (device: string) => media.getUserMedia({ audio: device ? { ...audio, deviceId: { exact: device } } : audio });
     let stream: MediaStream;
     try {
@@ -238,7 +243,11 @@ export class Voice {
       return;
     }
     if (n !== this.request || !this.settings.mic) { stream.getTracks().forEach((t) => t.stop()); return; }
+    const cleaned = clean ? await CleanVoice.of(stream) : null;
+    if (n !== this.request || !this.settings.mic) { cleaned?.close(); stream.getTracks().forEach((t) => t.stop()); return; }
     this.closeMic();
+    this.clean = cleaned; cleaned?.resume();
+    if (cleaned) cleaned.context.onstatechange = () => this.apply();
     this.stream = stream; this.mic = 'ready';
     const [track] = stream.getAudioTracks();
     track.contentHint = 'speech';
@@ -248,7 +257,8 @@ export class Voice {
   }
 
   private closeMic() {
-    this.micSource?.disconnect(); this.micSource = undefined;
+    this.micSource?.disconnect(); this.micSource = undefined; this.own = undefined;
+    this.clean?.close(); this.clean = null;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     if (this.mic === 'ready') this.mic = 'off';
@@ -256,8 +266,9 @@ export class Voice {
   }
   /** Measures the own level; it is not played. */
   private listen() {
-    if (!this.ctx || !this.stream || this.micSource) return;
-    this.own ??= new Level(this.ctx);
+    if (!this.ctx || !this.stream || this.own) return;
+    this.own = new Level(this.clean?.context ?? this.ctx);
+    if (this.clean) { this.clean.output.connect(this.own.node); return; }
     this.micSource = this.ctx.createMediaStreamSource(this.stream);
     this.micSource.connect(this.own.node);
   }
@@ -268,8 +279,9 @@ export class Voice {
 
   /** Gives every connection the microphone or nothing. */
   private apply() {
-    const track = this.stream?.getAudioTracks()[0] ?? null;
-    if (track) track.enabled = this.live;
+    const raw = this.stream?.getAudioTracks()[0] ?? null, track = raw && this.clean?.running ? this.clean.track : raw;
+    if (raw) raw.enabled = this.live;
+    if (this.clean) this.clean.track.enabled = this.live;
     for (const l of this.links.values()) l.feed(track && l.info.send && !this.lost && this.settings.mic ? track : null);
   }
 

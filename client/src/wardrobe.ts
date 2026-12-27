@@ -9,10 +9,10 @@ const KEY = 'pstu-look', W = 104, H = 124;
 /** The characters to choose from, drawn by the game itself in the player's colour. */
 export class Wardrobe {
   look: number;
-  private box = document.getElementById('looks')!;
   private buttons: HTMLButtonElement[] = [];
   private painted = -1;
-  private shown = '';
+  private shown = -1;
+  private photo = -1;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-0.66, 0.66, 0.787, -0.787, 0.1, 20);
 
@@ -34,34 +34,49 @@ export class Wardrobe {
     this.scene.background = new THREE.Color(0x2c4651);
     this.camera.position.set(0, 2.1, 6); this.camera.lookAt(0, 1.25, 0);
     const names = () => LOOKS.forEach((l, i) => { this.buttons[i].title = say(l.name); this.buttons[i].setAttribute('aria-label', say(l.name)); });
-    names(); onLang(names);
+    names(); onLang(() => { names(); this.name(); }); this.name();
+    const turn = (by: number) => this.choose((this.look + by + LOOKS.length) % LOOKS.length);
+    document.getElementById('look-prev')!.addEventListener('click', () => turn(-1));
+    document.getElementById('look-next')!.addEventListener('click', () => turn(1));
   }
 
+  private name() { document.getElementById('look-name')!.textContent = say(LOOKS[this.look].name); }
+
   private choose(i: number) {
-    this.look = i; localStorage.setItem(KEY, String(i));
+    this.look = i; localStorage.setItem(KEY, String(i)); this.name();
     if (this.net.room) this.net.send('look', i);
     this.change();
   }
 
   /** Just before the game draws its own picture: borrows the canvas when the portraits need new paint. */
   update(renderer: THREE.WebGLRenderer) {
-    const inRoom = !!this.net.room, home = document.getElementById(inRoom ? 'room' : 'home')!;
-    if (home.hidden) return;
-    const slot = home.querySelector('.looks-here')!;
-    if (this.box.parentElement !== slot) slot.append(this.box);
-    const mine = this.net.players.get(this.net.id), color = mine?.color ?? 0, look = mine?.look ?? this.look, now = `${look}`;
-    if (now !== this.shown) { this.shown = now; this.buttons.forEach((b, i) => { b.classList.toggle('picked', i === look); b.setAttribute('aria-pressed', String(i === look)); }); }
+    if (!document.getElementById('home')!.hidden) { // the photo on the ID card
+      if (this.photo === this.look) return;
+      this.photo = this.look;
+      this.paint(renderer, [[document.getElementById('photo') as HTMLCanvasElement, this.look]], COLORS[0], 0x9fd8f5);
+      return;
+    }
+    if (document.getElementById('room')!.hidden) return;
+    const mine = this.net.players.get(this.net.id), color = mine?.color ?? 0, look = mine?.look ?? this.look;
+    if (look !== this.shown) { this.shown = look; this.buttons.forEach((b, i) => { b.classList.toggle('picked', i === look); b.setAttribute('aria-pressed', String(i === look)); }); }
     if (color === this.painted) return;
     this.painted = color;
+    this.paint(renderer, this.buttons.map((b, i) => [b.firstElementChild as HTMLCanvasElement, i]), COLORS[color], 0x2c4651);
+  }
+
+  private paint(renderer: THREE.WebGLRenderer, list: [HTMLCanvasElement, number][], color: number, back: number) {
     const size = renderer.getSize(new THREE.Vector2()), k = renderer.getPixelRatio();
-    renderer.setScissorTest(true); renderer.setViewport(0, 0, W / k, H / k); renderer.setScissor(0, 0, W / k, H / k);
-    this.buttons.forEach((b, i) => {
-      const m = new PlayerModel(COLORS[color], i);
+    (this.scene.background as THREE.Color).set(back);
+    renderer.setScissorTest(true);
+    for (const [to, look] of list) {
+      const w = to.width, h = Math.min(to.height, renderer.domElement.height);
+      renderer.setViewport(0, 0, w / k, h / k); renderer.setScissor(0, 0, w / k, h / k);
+      const m = new PlayerModel(color, look);
       m.root.rotation.y = 0.35; this.scene.add(m.root);
       renderer.render(this.scene, this.camera);
-      (b.firstElementChild as HTMLCanvasElement).getContext('2d')!.drawImage(renderer.domElement, 0, renderer.domElement.height - H, W, H, 0, 0, W, H);
+      to.getContext('2d')!.drawImage(renderer.domElement, 0, renderer.domElement.height - h, w, h, 0, 0, w, to.height);
       this.scene.remove(m.root); m.dispose();
-    });
+    }
     renderer.setScissorTest(false); renderer.setViewport(0, 0, size.x, size.y);
   }
 }

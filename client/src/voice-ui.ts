@@ -40,6 +40,7 @@ export class VoiceUi {
     $('voice-on').addEventListener('click', () => voice.toggleMic());
     for (const m of ['open', 'push'] as VoiceMode[]) $(`voice-${m}`).addEventListener('click', () => voice.setMode(m));
     $<HTMLInputElement>('voice-volume').addEventListener('input', (e) => voice.setVolume(Number((e.target as HTMLInputElement).value) / 100));
+    $<HTMLInputElement>('voice-clean').addEventListener('change', (e) => voice.setClean((e.target as HTMLInputElement).checked));
     $<HTMLSelectElement>('voice-device').addEventListener('change', (e) => voice.setDevice((e.target as HTMLSelectElement).value));
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement && e.target.type !== 'range';
     addEventListener('keydown', (e) => {
@@ -101,6 +102,7 @@ export class VoiceUi {
     $<HTMLButtonElement>('voice-on').disabled = !voice.supported;
     for (const m of ['open', 'push'] as VoiceMode[]) { $(`voice-${m}`).classList.toggle('picked', settings.mode === m); $(`voice-${m}`).setAttribute('aria-pressed', String(settings.mode === m)); }
     $<HTMLInputElement>('voice-volume').value = String(Math.round(settings.volume * 100));
+    $<HTMLInputElement>('voice-clean').checked = settings.clean;
     const select = $<HTMLSelectElement>('voice-device');
     if (document.activeElement !== select) {
       const known = voice.devices.filter((d) => d.deviceId !== 'default' && d.deviceId !== 'communications');

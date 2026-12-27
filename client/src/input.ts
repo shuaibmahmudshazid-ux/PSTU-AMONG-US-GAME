@@ -16,7 +16,7 @@ export class Input {
   private runLocked = false;
   private jumpAt = -Infinity;
 
-  constructor(canvas: HTMLElement, stickEl: HTMLElement, runButton: HTMLElement, jumpButton: HTMLElement, private topButton: HTMLElement) {
+  constructor(canvas: HTMLElement, stickEl: HTMLElement, private runButton: HTMLElement, jumpButton: HTMLElement, private topButton: HTMLElement) {
     topButton.addEventListener('click', () => this.toggleTop());
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return; // typing a name
@@ -70,11 +70,15 @@ export class Input {
     };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
-    runButton.addEventListener('click', () => runButton.classList.toggle('on', (this.runLocked = !this.runLocked)));
+    runButton.addEventListener('click', () => this.autoRun(!this.runLocked));
   }
+
+  /** One press on "run" and the player runs by itself, where the camera looks; the stick still steers. */
+  autoRun(on: boolean) { this.runLocked = on; this.runButton.classList.toggle('on', on); this.runButton.setAttribute('aria-pressed', String(on)); }
 
   toggleTop() {
     if (!this.topView && !this.canTop) return;
+    this.autoRun(false);
     this.topView = !this.topView;
     this.topButton.classList.toggle('on', this.topView);
     document.body.classList.toggle('top-view', this.topView);
@@ -83,12 +87,15 @@ export class Input {
 
   /** World-space direction (length 0..1), relative to the camera. */
   direction(): [number, number] {
-    if (!this.enabled) return [0, 0];
+    if (!this.enabled) { if (this.runLocked) this.autoRun(false); return [0, 0]; } // a meeting, a task or the map ends the run
     const down = (...codes: string[]) => (codes.some((c) => this.keys.has(c)) ? 1 : 0);
     let right = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + this.stick.dx;
     let fwd = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown') - this.stick.dy;
-    const len = Math.hypot(right, fwd);
-    if (len < 0.12) return [0, 0];
+    let len = Math.hypot(right, fwd);
+    if (len < 0.12) {
+      if (!this.runLocked) return [0, 0];
+      right = 0; fwd = len = 1;
+    }
     if (len > 1) { right /= len; fwd /= len; }
     const yaw = this.topView ? 0 : this.yaw; // north is up in the top view
     const s = Math.sin(yaw), c = Math.cos(yaw);

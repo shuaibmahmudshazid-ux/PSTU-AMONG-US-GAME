@@ -11,7 +11,7 @@ export const VOICE = {
   max: 22,        // metres: silent from here
   slack: 3,       // metres further before the sound is really switched off, so it does not flicker at the edge
   behindWall: 0.45, // volume left with a building in between
-  bitrate: 24000, // bit/s for each listener
+  bitrate: 32000, // bit/s for each listener
 };
 const MEETING: Rule = { living: 'all', ghostsHearLiving: 'all', ghosts: 'all', livingHearGhosts: 'none' }; // like the text chat
 const TOGETHER: Rule = { living: 'all', ghostsHearLiving: 'all', ghosts: 'all', livingHearGhosts: 'all' };

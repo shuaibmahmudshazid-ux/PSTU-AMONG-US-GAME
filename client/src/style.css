@@ -30,7 +30,58 @@ button { font: inherit; font-weight: 600; color: #14262e; background: #ffd35c; b
 #tags span { position: absolute; left: 0; top: 0; font-weight: 700; font-size: 14px; white-space: nowrap; text-shadow: 0 0 3px #000, 0 1px 3px #000; }
 #tags .offline { opacity: .6; }
 .panel { position: fixed; background: #14262ef2; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 24px); overflow-y: auto; }
-#home { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, calc(100vw - 24px)); }
+/* The first page is a student ID card, held up in front of the campus. */
+body:not(.inside) :is(#minimap, #info, #top, #run, #jump, #help, #labels, #tasks) { display: none; }
+#home { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(370px, calc(100vw - 24px)); padding: 0; gap: 0; border-radius: 20px; background: #0a1550; scrollbar-width: none;
+  box-shadow: 0 0 0 2px #45d5ff, 0 0 34px 4px #2a8cff99, 0 0 90px 10px #7a2cff66, 0 0 0 100vmax #060b2a8c; }
+#card { position: relative; flex: none; overflow: hidden; padding: 24px 46px 12px; color: #14203f; text-align: center;
+  background: repeating-linear-gradient(115deg, #ffffff00 0 14px, #7cc7f022 14px 15px), linear-gradient(160deg, #f6fcff, #d5ecfa 60%, #c3e2f7); }
+#card::after { content: ''; position: absolute; inset: -40% -60%; pointer-events: none; background: linear-gradient(105deg, #fff0 44%, #ffffffa6 49%, #9ff3ff66 51%, #ff9df24d 53%, #fff0 58%); animation: sheen 6s ease-in-out infinite; }
+@keyframes sheen { 0%, 55% { transform: translateX(-60%); } 100% { transform: translateX(60%); } }
+#card-slot { position: absolute; left: 50%; top: 8px; width: 58px; height: 9px; margin-left: -29px; border-radius: 5px; background: #0a1550; box-shadow: inset 0 2px 3px #000a, 0 1px 0 #fff; }
+#card header { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 -34px; }
+#card-crest { width: 40px; flex: none; }
+#card h1 { font: 900 25px/1 "Arial Black", Impact, system-ui, sans-serif; letter-spacing: .01em; color: #0b2a8f; text-shadow: 2px 2px 0 #45d5ff; white-space: nowrap; }
+#card header span { display: block; margin-top: 5px; font-size: 12px; font-weight: 600; }
+#card-code { position: absolute; left: 12px; top: 84px; bottom: 16px; width: 22px; background: repeating-linear-gradient(#14203f 0 3px, #0000 3px 5px, #14203f 5px 6px, #0000 6px 10px, #14203f 10px 14px, #0000 14px 16px, #14203f 16px 17px, #0000 17px 19px); }
+#card-side { position: absolute; right: 9px; top: 88px; writing-mode: vertical-rl; transform: rotate(180deg); font: 900 21px/1 "Arial Black", Impact, system-ui, sans-serif; letter-spacing: .08em; color: #14203f; }
+#card-photo { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; }
+#card-photo button { width: 40px; height: 48px; padding: 0; flex: none; display: grid; place-items: center; background: #0b2a8f; box-shadow: 0 3px 0 #071a5c; }
+#card-photo button:active { transform: translateY(3px); box-shadow: none; }
+#card-photo svg { width: 24px; fill: none; stroke: #7fe9ff; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+#photo-frame { position: relative; overflow: hidden; width: 118px; border-radius: 10px; border: 3px solid #fff; box-shadow: 0 0 0 2px #1d5cff, 0 0 18px #2ab8ffb3; line-height: 0; }
+#photo-frame canvas { width: 100%; height: auto; }
+#photo-frame::after { content: ''; position: absolute; left: 0; right: 0; top: -20%; height: 20%; background: linear-gradient(#5ff0ff00, #5ff0ff99); border-bottom: 2px solid #d9fdff; animation: scan 3.4s linear infinite; }
+@keyframes scan { 60%, 100% { top: 104%; } }
+#card #name { margin-top: 10px; padding: 4px 8px; text-align: center; font-size: 21px; font-weight: 800; color: #14203f; background: #ffffff80; border: 0; border-bottom: 2px dashed #1d5cff; border-radius: 6px 6px 0 0; }
+#card #name::placeholder { color: #52668f; font-size: 17px; }
+#card #name:focus-visible { outline-color: #1d5cff; }
+#card-number { margin-top: 5px; font-size: 18px; font-weight: 800; letter-spacing: .02em; }
+#card dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; margin: 5px 0 0; text-align: left; font-size: 14px; }
+#card dt { font-weight: 500; } #card dd { margin: 0; font-weight: 700; } #card dd::before { content: ': '; }
+#card-blood { display: block; margin-top: 3px; text-align: left; font-size: 14px; color: #c3141c; }
+#card-stamp { position: absolute; right: 38px; bottom: 16px; padding: 3px 9px; border: 3px solid; border-radius: 7px; transform: rotate(-11deg); font-size: 14px; letter-spacing: .08em; color: #a3461d; opacity: .85; }
+#card-stamp.good { color: #0c7a3e; }
+#deck { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px 16px; border-top: 3px solid #45d5ff; background: linear-gradient(#1638c9, #0d1f86 45%, #0a1550); }
+#deck #login { margin: 0; } #deck form { margin: 0; }
+#deck label, #deck small { color: #d5e6ff; }
+#deck button { min-height: 44px; }
+#create, #join { font-size: 16px; font-weight: 800; color: #1a1400; background: linear-gradient(#ffe57a, #ffc21a); box-shadow: 0 4px 0 #b57a00, 0 0 20px #ffc93c80; }
+#create:active, #join:active { transform: translateY(4px); box-shadow: none; }
+#google-button { font-size: 16px; box-shadow: 0 4px 0 #8fa6d8, 0 0 22px #6ec8ff80; }
+#deck .quiet { background: #ffffff24; }
+#deck #google-out { min-height: 34px; }
+#deck #code { background: #060d3a; border-color: #45d5ff; text-align: center; font-weight: 800; }
+#deck .lang { align-self: center; border-color: #7fa8ff; } #deck .lang button { min-height: 32px; padding: 4px 16px; }
+#deck .lang button:not(.picked) { color: #d5e6ff; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-reduced-motion: reduce) { #card::after, #photo-frame::after { animation: none; opacity: 0; } }
+@media (max-height: 560px) and (min-width: 600px) { /* a phone on its side: card left, buttons right */
+  #home { flex-direction: row; width: min(720px, calc(100vw - 24px)); }
+  #card { flex: 1 1 50%; padding-top: 22px; } #deck { flex: 1 1 50%; justify-content: center; border-top: 0; border-left: 3px solid #45d5ff; }
+  #card-blood { display: none; }
+  #photo-frame { width: 78px; } #card-photo { margin-top: 6px; } #card #name { margin-top: 6px; }
+}
 .panel h1 { margin: 0; font-size: 28px; line-height: 1.15; }
 .panel p { margin: 0; color: #c4d6dd; }
 .panel label, .panel small { font-size: 13px; color: #c4d6dd; }
@@ -78,8 +129,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
 #count span { font-size: 130px; line-height: 1.15; }
 #count { position: fixed; inset: 0; display: grid; place-items: center; font-weight: 800; text-shadow: 0 4px 20px #0008; pointer-events: none; }
 #lost { position: fixed; left: 50%; top: 60px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: #a83a24; font-weight: 600; white-space: nowrap; }
-#leave { position: fixed; right: 12px; top: 244px; }
-.top-view #leave { top: 56px; }
+#leave { position: fixed; left: 12px; top: 12px; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; z-index: 1; }
+#leave svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.inside #info { left: 64px; }
 #role { padding: 1px 8px; border-radius: 6px; }
 #role.good, #reveal.good { background: #1f6f8b; }
 #role.bad, #reveal.bad { background: #a8241f; }
@@ -112,7 +164,6 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
 #chat-log p { margin: 0 0 4px; color: #fff; }
 #chat-log .ghost { color: #a9bcd0; font-style: italic; }
 #chat-form { margin: 0; }
-.in-game #leave { top: 200px; }
 #tasks { position: fixed; left: 12px; top: 76px; width: 230px; padding: 10px 12px; border-radius: 8px; background: #14262ee0; pointer-events: none; }
 #tasks-meter { height: 8px; margin: 5px 0; border-radius: 4px; background: #0d1b21; overflow: hidden; }
 #tasks-bar { display: block; height: 100%; background: #5fd07a; transition: width .4s; }
@@ -198,11 +249,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
 .sound-button .line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .sound-button .slash { display: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
 .sound-button.off .slash { display: block; }
-#sound-solo { position: fixed; right: 12px; top: 288px; }
-.top-view #sound-solo { top: 100px !important; }
+#sound-solo { position: fixed; right: 12px; top: 244px; }
+.top-view #sound-solo { top: 56px !important; }
 #voice-meter { height: 8px; border-radius: 4px; background: #0d1b21; overflow: hidden; flex: none; }
 #voice-level { display: block; height: 100%; background: #5fd07a; }
 #voice-modes button { flex: 1; }
+#voice-clean-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
+#voice-panel #voice-clean { width: 24px; height: 24px; padding: 0; flex: none; accent-color: #ffd35c; }
 #voice-modes .picked { box-shadow: inset 0 0 0 2px #ffd35c; }
 #voice-panel select { width: 100%; font: inherit; padding: 9px 10px; border-radius: 8px; border: 1px solid #6f8791; background: #0d1b21; color: #fff; }
 #voice-panel input[type=range] { padding: 0; margin: 0; min-width: 0; accent-color: #ffd35c; }
@@ -217,25 +270,23 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
   #run, #jump { display: block; }
   #minimap { width: 120px; height: 120px; }
   #top { top: 140px; }
-  #info { max-width: calc(100vw - 156px); }
-  #leave { top: 184px; }
-  #sound-solo { top: 228px; }
+  #info { max-width: calc(100vw - 208px); }
+  #sound-solo { top: 184px; }
   #hud { top: auto; bottom: 34px; left: 12px; transform: none; font-size: 13px; }
-  .side { width: min(250px, calc(100vw - 150px)); top: 12px; }
+  .side { width: min(250px, calc(100vw - 150px)); top: 64px; max-height: calc(100dvh - 76px); }
   .in-lobby #info { display: none; }
   #room-code { font-size: 24px; }
   .side .row { flex-wrap: wrap; }
   #colors { grid-template-columns: repeat(5, 1fr); }
   #actions { right: 112px; bottom: 80px; flex-direction: column-reverse; }
   #actions button { width: 76px; height: 76px; }
-  .in-game #leave { top: 140px; }
   #voice { left: auto; right: 12px; bottom: auto; top: 184px; }
-  .in-lobby #voice { left: auto; top: 228px; }
+  .in-lobby #voice { left: 64px; right: auto; top: 12px; } /* between the back button and the map */
   #voice #voice-mic-text { display: none; }
   #voice button { padding: 0; }
   #voice-note { position: absolute; right: 0; top: 52px; width: 200px; }
+  .in-lobby #voice-note { right: auto; left: 0; }
   #talkers { left: auto; right: 12px; top: 236px; transform: none; flex-direction: column; align-items: flex-end; }
-  .in-lobby #talkers { top: 280px; }
   #tasks { width: min(200px, calc(100vw - 156px)); padding: 8px 10px; font-size: 13px; }
   #tasks small { font-size: 11px; }
   /* The map must stay visible behind everything on a small screen. */
@@ -245,7 +296,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
   #info strong { font-size: 13px; }
   #info span, #stats { display: none; }
   footer { font-size: 9px; padding: 1px 6px; }
-  #tasks { top: 48px; width: min(180px, calc(100vw - 156px)); padding: 5px 9px; font-size: 12px; pointer-events: auto; cursor: pointer; }
+  #tasks { top: 64px; width: min(180px, calc(100vw - 156px)); padding: 5px 9px; font-size: 12px; pointer-events: auto; cursor: pointer; }
   #tasks small { color: #fff; }
   #tasks-title::after { content: ' ▾'; }
   #tasks.open #tasks-title::after { content: ' ▴'; }
@@ -264,11 +315,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
 }
 @media (pointer: coarse) and (max-height: 480px) {
   #minimap { width: 80px; height: 80px; } /* ends above the jump button */
-  #leave, .in-game #leave, .in-lobby #leave { right: 144px; top: 64px; } /* not on the jump button */
-  #top { right: 144px; top: 106px; }
-  #sound-solo { right: 144px; top: 148px; }
+  #top { right: 144px; top: 64px; } /* not on the jump button */
+  #sound-solo { right: 144px; top: 106px; }
   #voice-note { right: 126px; }
   #actions #call { position: fixed; right: 200px; bottom: 80px; }
-  #voice, .in-lobby #voice { right: 144px; top: 12px; }
+  #voice, .in-lobby #voice { left: auto; right: 144px; top: 12px; }
   #talkers, .in-lobby #talkers { right: 270px; top: 64px; }
 }

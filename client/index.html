@@ -32,27 +32,49 @@
   <div id="count" hidden aria-live="assertive"><div><small data-en="This game is played at">এবারের জোন</small><strong id="count-zone"></strong><span id="count-number"></span></div></div>
   <div id="lost" hidden role="status" data-en="No connection. Trying again…">সংযোগ নেই। আবার চেষ্টা করছি…</div>
   <section id="home" class="panel">
-    <div class="row"><h1>PSTU Among Us</h1><div class="lang" role="group" aria-label="ভাষা / Language"></div></div>
-    <p data-en="Play with your friends on the PSTU campus. Every game needs at least 8 players.">বন্ধুদের নিয়ে পবিপ্রবি ক্যাম্পাসে খেলো। প্রতি খেলায় কমপক্ষে ৮ জন লাগবে।</p>
-    <label for="name" data-en="Your name">তোমার নাম</label>
-    <input id="name" maxlength="16" autocomplete="nickname" placeholder="যেমন: রাফি" data-en-placeholder="For example: Rafi">
-    <div class="looks-here"><div id="looks"><small data-en="Your character">তোমার চরিত্র</small><div id="looks-boys" class="looks" role="group" aria-label="ছেলে" data-en-aria-label="Boys"></div><div id="looks-girls" class="looks" role="group" aria-label="মেয়ে" data-en-aria-label="Girls"></div></div></div>
-    <div id="login"><small id="google-text"></small><button id="google-button" type="button"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span id="google-label"></span></button></div>
-    <div id="google-in" class="row" hidden><small id="google-name"></small><button id="google-out" type="button" class="quiet" data-en="Sign out">লগআউট</button></div>
-    <button id="create" type="button"></button>
-    <form id="join-form">
-      <label for="code" data-en="Or enter with a room code">অথবা রুম কোড দিয়ে ঢোকো</label>
-      <div class="row"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button id="join" type="submit" data-en="Enter">ঢোকো</button></div>
-    </form>
-    <p id="error" role="alert" hidden></p>
-    <div class="row"><button id="solo" type="button" class="quiet" data-en="Explore the map alone">একা ম্যাপ ঘুরে দেখো</button><button id="sound-home" type="button" class="quiet sound-button" aria-label="সাউন্ড সেটিংস" title="সাউন্ড সেটিংস" data-en-aria-label="Sound settings" data-en-title="Sound settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9Z"/><path class="line" d="M16 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="slash" d="M4 3l16 18"/></svg></button><button id="full-home" type="button" class="quiet sound-button" aria-label="ফুলস্ক্রিন" title="ফুলস্ক্রিন" data-en-aria-label="Full screen" data-en-title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+    <div id="card">
+      <i id="card-slot" aria-hidden="true"></i>
+      <header>
+        <svg id="card-crest" viewBox="0 0 48 52" aria-hidden="true"><path d="M4 4h40v22c0 12-9 19-20 23C13 45 4 38 4 26Z" fill="#0b2a8f"/><path d="M8 8h32v18c0 9.500-7 15-16 18.500C15 41 8 35.500 8 26Z" fill="#dff4ff"/><path d="M17 38V22a8 8 0 0 1 16 0v16h-5v-6h-6v6Z" fill="#e4262a"/><rect x="21" y="18" width="13" height="7" rx="3.500" fill="#1b2a4a"/><rect x="23" y="19.500" width="6" height="2.500" rx="1.200" fill="#8fe3ff"/></svg>
+        <div><h1>PSTU AMONG US</h1><span data-en="Game ID card · Dumki, Patuakhali">গেম আইডি কার্ড · দুমকি, পটুয়াখালী</span></div>
+      </header>
+      <i id="card-code" aria-hidden="true"></i>
+      <b id="card-side" aria-hidden="true">PLAYER</b>
+      <div id="card-photo" role="group" aria-label="তোমার চরিত্র" data-en-aria-label="Your character">
+        <button id="look-prev" type="button" aria-label="আগের চরিত্র" data-en-aria-label="Previous character"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div id="photo-frame"><canvas id="photo" width="312" height="372"></canvas></div>
+        <button id="look-next" type="button" aria-label="পরের চরিত্র" data-en-aria-label="Next character"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <label for="name" class="unseen" data-en="Your name">তোমার নাম</label>
+      <input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="তোমার নাম লেখো" data-en-placeholder="Write your name">
+      <div id="card-number">ID. No. <span id="card-id"></span></div>
+      <dl>
+        <dt data-en="Character">চরিত্র</dt><dd id="look-name" aria-live="polite"></dd>
+        <dt data-en="Role">ভূমিকা</dt><dd>???</dd>
+        <dt data-en="Team">দল</dt><dd data-en="8 to 15 players">৮ থেকে ১৫ জন</dd>
+      </dl>
+      <strong id="card-blood">Blood Group: SUS+</strong>
+      <b id="card-stamp"></b>
+    </div>
+    <div id="deck">
+      <div id="login"><small id="google-text"></small><button id="google-button" type="button"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span id="google-label"></span></button></div>
+      <div id="google-in" class="row" hidden><small id="google-name"></small><button id="google-out" type="button" class="quiet" data-en="Sign out">লগআউট</button></div>
+      <button id="create" type="button"></button>
+      <form id="join-form">
+        <label for="code" data-en="Or enter with a room code">অথবা রুম কোড দিয়ে ঢোকো</label>
+        <div class="row"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button id="join" type="submit" data-en="Enter">ঢোকো</button></div>
+      </form>
+      <p id="error" role="alert" hidden></p>
+      <div class="row"><button id="solo" type="button" class="quiet" data-en="Explore the map alone">একা ম্যাপ ঘুরে দেখো</button><button id="sound-home" type="button" class="quiet sound-button" aria-label="সাউন্ড সেটিংস" title="সাউন্ড সেটিংস" data-en-aria-label="Sound settings" data-en-title="Sound settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9Z"/><path class="line" d="M16 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="slash" d="M4 3l16 18"/></svg></button><button id="full-home" type="button" class="quiet sound-button" aria-label="ফুলস্ক্রিন" title="ফুলস্ক্রিন" data-en-aria-label="Full screen" data-en-title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+      <div class="lang" role="group" aria-label="ভাষা / Language"></div>
+    </div>
   </section>
   <section id="room" class="panel side" hidden>
     <div class="row"><div><small data-en="Room code">রুম কোড</small><strong id="room-code"></strong></div><button id="copy" type="button" class="quiet" data-en="Copy link">লিংক কপি করো</button></div>
     <div id="room-meter"><i id="room-bar"></i></div>
     <small id="room-count"></small>
     <ul id="room-list"></ul>
-    <div class="looks-here"></div>
+    <div id="looks"><small data-en="Your character">তোমার চরিত্র</small><div id="looks-boys" class="looks" role="group" aria-label="ছেলে" data-en-aria-label="Boys"></div><div id="looks-girls" class="looks" role="group" aria-label="মেয়ে" data-en-aria-label="Girls"></div></div>
     <small data-en="Your colour">তোমার রং</small>
     <div id="colors"></div>
     <small id="set-title"></small>
@@ -108,11 +130,12 @@
     <div id="voice-meter" title="তোমার মাইকের আওয়াজ" data-en-title="Loudness of your mic"><i id="voice-level"></i></div>
     <div class="row" id="voice-modes"><button id="voice-open" type="button" class="quiet" data-en="Open mic">খোলা মাইক</button><button id="voice-push" type="button" class="quiet" data-en="Push to talk">চেপে কথা বলা</button></div>
     <label for="voice-device" data-en="Mic">মাইক</label><select id="voice-device"></select>
+    <label id="voice-clean-row"><span data-en="Remove background noise">আশপাশের শব্দ বাদ দাও</span><input id="voice-clean" type="checkbox"></label>
     <label for="voice-volume" data-en="Volume of the others">অন্যদের আওয়াজ</label><input id="voice-volume" type="range" min="0" max="150" step="5">
     <ul id="voice-list"></ul>
     <small data-en="During a game you only hear players near you. Use headphones if there is an echo.">খেলার সময় শুধু কাছের খেলোয়াড়দের শোনা যায়। প্রতিধ্বনি হলে হেডফোন ব্যবহার করো।</small>
   </section>
-  <button id="leave" type="button" class="quiet" hidden></button>
+  <button id="leave" type="button" class="quiet" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button>
   <footer><span id="stats"></span> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>
   <script type="module" src="/src/main.ts"></script>
 </body>
