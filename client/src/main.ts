@@ -40,6 +40,7 @@ async function boot() {
   const touch = matchMedia('(pointer: coarse)').matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.debug.checkShaderErrors = import.meta.env.DEV; // asking for errors makes the browser wait for each shader
   renderer.toneMappingExposure = 1.04;
   const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 700);
   const world = new CollisionWorld(map);
@@ -217,6 +218,9 @@ function updateInfo() {
     ? `${tr('কাছের ভবন', 'Nearest building')}: ${placeName(b.name) || tr('নাম নেই', 'no name')}${b.levelsKnown ? ` · ${num(b.levels)} ${tr('তলা', b.levels === 1 ? 'floor' : 'floors')}` : ''}${import.meta.env.DEV ? ` · ${b.id}` : ''}`
     : tr('কাছে কোনো ভবন নেই', 'No building nearby');
 }
+
+env.prepare = () => postFx.compile(renderer, scene, camera);
+await env.prepare(); // all shaders at the same time; otherwise the first picture makes them one by one
 
 let last = performance.now(), slow = 0, frames = 0, warmed = 0;
 renderer.setAnimationLoop((now) => {

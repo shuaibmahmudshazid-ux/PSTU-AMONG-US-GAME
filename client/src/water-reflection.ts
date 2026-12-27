@@ -16,6 +16,10 @@ export class WaterReflection {
   private forward = new THREE.Vector3();
   private upVec = new THREE.Vector3();
   private frame = 0;
+  private stale = true;
+  private ponds: THREE.Box3[] = [];
+  private view = new THREE.Frustum();
+  private clip = new THREE.Matrix4();
 
   constructor(private waterMesh: THREE.Mesh, touch: boolean) {
     const size = touch ? 256 : 384;
@@ -25,6 +29,20 @@ export class WaterReflection {
       generateMipmaps: false,
       depthBuffer: true,
     });
+    // Boxes around the pieces of water: one box around all of them would nearly always be in view.
+    const { position } = waterMesh.geometry.attributes, index = waterMesh.geometry.index!, cells = new Map<string, THREE.Box3>(), p = new THREE.Vector3();
+    waterMesh.updateMatrixWorld();
+    for (let i = 0; i < index.count; i += 3) {
+      const at = [0, 1, 2].map((k) => index.getX(i + k)), key = `${Math.floor(position.getX(at[0]) / 40)},${Math.floor(position.getZ(at[0]) / 40)}`;
+      if (!cells.has(key)) cells.set(key, new THREE.Box3());
+      for (const k of at) cells.get(key)!.expandByPoint(p.fromBufferAttribute(position, k).applyMatrix4(waterMesh.matrixWorld));
+    }
+    this.ponds = [...cells.values()];
+  }
+
+  private inView(camera: THREE.PerspectiveCamera) {
+    this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    return this.ponds.some((b) => this.view.intersectsBox(b));
   }
 
   update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, topView: boolean) {
@@ -33,7 +51,10 @@ export class WaterReflection {
       return;
     }
     // Render every 2nd frame (rippling water hides the cadence and halves GPU cost).
-    if ((this.frame++ & 1) === 1 && this.hasReflection.value > 0.5) return;
+    const rest = (this.frame++ & 1) === 1 && this.hasReflection.value > 0.5;
+    if (!this.inView(camera)) { this.stale = true; return; } // nobody sees the water, so nobody sees the mirror
+    if (rest && !this.stale) return;
+    this.stale = false;
 
     // Reflect camera position, forward vector, and up vector across the horizontal plane y = WATER_Y.
     this.mirrorCam.fov = camera.fov;

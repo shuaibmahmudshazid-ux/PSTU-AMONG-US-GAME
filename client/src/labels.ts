@@ -29,6 +29,8 @@ export class Labels {
   }
 
   update(camera: THREE.Camera, x: number, z: number, topView: boolean) {
+    // Read once: asking for the size after moving a label makes the browser lay out the page again.
+    const width = this.root.clientWidth, height = this.root.clientHeight;
     const shown = this.items
       .map((i) => ({ i, d: Math.hypot(i.pos.x - x, i.pos.z - z) }))
       .filter(({ i, d }) => (topView ? i.major : d < i.range) && this.v.copy(i.pos).project(camera).z < 1 && Math.abs(this.v.x) < 1 && Math.abs(this.v.y) < 1)
@@ -39,17 +41,18 @@ export class Labels {
       if (!topView && phone.matches && visible.size >= MAX_PHONE) break;
       if (topView || phone.matches) { // skip a name that would cover one already placed
         this.v.copy(i.pos).project(camera);
-        const x = this.v.x * this.root.clientWidth / 2, y = this.v.y * this.root.clientHeight / 2, w = i.el.textContent!.length * 4 + 10;
+        const x = this.v.x * width / 2, y = this.v.y * height / 2, w = i.el.textContent!.length * 4 + 10;
         if (boxes.some((b) => Math.abs(b[0] - x) < b[2] + w && Math.abs(b[1] - y) < 26)) continue;
         boxes.push([x, y, w]);
       }
       visible.add(i);
     }
     for (const i of this.items) {
-      i.el.hidden = !visible.has(i);
-      if (i.el.hidden) continue;
+      const hidden = !visible.has(i);
+      if (i.el.hidden !== hidden) i.el.hidden = hidden;
+      if (hidden) continue;
       this.v.copy(i.pos).project(camera);
-      const px = (this.v.x * 0.5 + 0.5) * this.root.clientWidth, py = (0.5 - this.v.y * 0.5) * this.root.clientHeight;
+      const px = (this.v.x * 0.5 + 0.5) * width, py = (0.5 - this.v.y * 0.5) * height;
       i.el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
     }
   }

@@ -422,6 +422,7 @@ export class Trees {
       far.boundingSphere = near.boundingSphere;
       this.chunks.push({ near, far, center: near.boundingSphere!.center });
       near.castShadow = far.castShadow = near.receiveShadow = true;
+      near.matrixAutoUpdate = far.matrixAutoUpdate = false; // the trees stand in their instance matrices
       this.count += list.length;
       scene.add(near, far);
     }

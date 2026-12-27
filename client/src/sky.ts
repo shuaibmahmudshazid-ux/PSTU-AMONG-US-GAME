@@ -20,7 +20,7 @@ export function createSky(phone: boolean): THREE.Mesh {
     picture.value = t; ready.value = 1;
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 20), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+    side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       ready, picture, time: clock,
       turn: { value: SUN_U - Math.atan2(SUN.x, -SUN.z) / (Math.PI * 2) },
@@ -28,7 +28,7 @@ export function createSky(phone: boolean): THREE.Mesh {
       tree: { value: new THREE.Color(0x4f6b52) }, sun: { value: SUN.clone() },
       nightMix: { value: 0 }, sunsetMix: { value: 0 }, overcastMix: { value: 0 },
     },
-    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }', // as far away as possible
     fragmentShader: `
       uniform float ready, turn, time, nightMix, sunsetMix, overcastMix;
       uniform sampler2D picture; uniform vec3 low, high, tree, sun;
@@ -97,7 +97,7 @@ export function createSky(phone: boolean): THREE.Mesh {
         #include <colorspace_fragment>
       }`,
   }));
-  mesh.renderOrder = -100;
+  mesh.renderOrder = 100; // after all solid things, so that the sky is not worked out where they cover it
   mesh.frustumCulled = false;
   return mesh;
 }

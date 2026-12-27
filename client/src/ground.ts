@@ -14,6 +14,20 @@ const area = (ring: Pt[]) => ring.reduce((s, [x, z], i) => {
 }, 0);
 const oriented = (ring: Pt[], positive: boolean) => (area(ring) > 0 === positive ? ring : [...ring].reverse());
 
+/**
+ * Sharp corners fold some triangles over. Those come first, below the others: three.js would otherwise draw every
+ * layer twice, first the backs and then the fronts, to get the same picture.
+ */
+function foldedFirst(pos: number[], idx: number[]) {
+  const back: number[] = [], front: number[] = [];
+  for (let i = 0; i < idx.length; i += 3) {
+    const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3];
+    const up = (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a]) - (pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]);
+    (up < 0 ? back : front).push(idx[i], idx[i + 1], idx[i + 2]);
+  }
+  return [...back, ...front];
+}
+
 /** Flat shapes at y = 0. Colours carry an alpha, so edges can fade into the layer below. */
 class Layer {
   private pos: number[] = []; private color: number[] = []; private idx: number[] = [];
@@ -71,7 +85,7 @@ class Layer {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 4));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: n * 2 }, (_, i) => this.pos[(i >> 1) * 3 + (i % 2) * 2]), 2));
-    g.setIndex(this.idx);
+    g.setIndex(foldedFirst(this.pos, this.idx));
     const m = new THREE.Mesh(g, material);
     m.renderOrder = order; m.receiveShadow = true;
     return m;
@@ -125,7 +139,7 @@ class RoadLayer {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 4));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setIndex(this.idx);
+    g.setIndex(foldedFirst(this.pos, this.idx));
     const m = new THREE.Mesh(g, material);
     m.renderOrder = order; m.receiveShadow = true;
     return m;
@@ -143,7 +157,7 @@ function pattern(size: number, strength: number, paint: (g: CanvasRenderingConte
   const material = new THREE.MeshStandardMaterial({
     map, bumpMap: map, bumpScale: 0.035, roughness: 0.9, metalness: 0.0,
     envMap: campusEnvMap(), envMapIntensity: 0.22,
-    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, // see foldedFirst()
   });
   material.onBeforeCompile = (shader) => { // the same pattern, much larger, hides the repeats
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
@@ -161,7 +175,7 @@ function roadMaterial(paint: (g: CanvasRenderingContext2D, rnd: () => number) =>
   return enhanceAtmosphere(new THREE.MeshStandardMaterial({
     map, bumpMap: map, bumpScale, roughness, metalness: 0.04,
     envMap: campusEnvMap(), envMapIntensity: roughness < 0.75 ? 0.55 : 0.32,
-    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, // see foldedFirst()
   }), roughness < 0.75 ? 0.14 : 0.08, `rd_${roughness}`);
 }
 
@@ -567,7 +581,7 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
     scatter(g, rnd, 4000, (a) => { g.fillStyle = a < 0.55 ? '#7c684866' : '#e8dec570'; g.fillRect(0, 0, 3, 2.2); }, 8);
   }, aniso, 0.92, 0.05);
 
-  const flat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const flat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   const { basin, water } = buildPonds(map, aniso);
 
   scene.add(

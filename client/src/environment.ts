@@ -247,6 +247,8 @@ export class Environment {
   private poolMat: THREE.MeshBasicMaterial;
   private haloMat: THREE.ShaderMaterial;
   private onModeChange?: (mode: ActiveTime) => void;
+  /** Makes the shaders for the lights that are on right now, without stopping the game. */
+  prepare?: () => Promise<void>;
   private lastCheck = 0;
   private lastLampX = Infinity;
   private lastLampZ = Infinity;
@@ -290,12 +292,24 @@ export class Environment {
   setTimeMode(mode: TimeMode) {
     this.timeMode = mode;
     localStorage.setItem('pstu_time', mode);
-    this.apply();
+    void this.change();
   }
 
   setWeatherMode(mode: WeatherMode) {
     this.weatherMode = mode;
     localStorage.setItem('pstu_weather', mode);
+    void this.change();
+  }
+
+  /** Every shader depends on how many lamps are on. The new ones are made first, or the game would stand still for seconds. */
+  private async change() {
+    const lit = resolveTime(this.timeMode) !== 'day', was = this.lampPool[0].visible;
+    if (this.prepare && lit !== was) {
+      for (const pl of this.lampPool) pl.visible = lit;
+      const ready = this.prepare();
+      for (const pl of this.lampPool) pl.visible = was;
+      await ready;
+    }
     this.apply();
   }
 
@@ -399,7 +413,7 @@ export class Environment {
     const now = performance.now();
     if (this.timeMode === 'auto' && now - this.lastCheck > 30000) {
       this.lastCheck = now;
-      if (resolveTime('auto') !== this.activeTime) this.apply();
+      if (resolveTime('auto') !== this.activeTime) void this.change();
     }
   }
 }

@@ -111,8 +111,9 @@ export class Tasks {
     }
     this.near = null;
     let best = TASK_RANGE;
+    const todo = new Set(list.filter((o) => !o.done).map((o) => o.id));
     for (const t of TASKS) {
-      const m = this.marks.get(t.id)!, open = list.some((o) => o.id === t.id && !o.done), d = Math.hypot(me.x - t.at[0], me.z - t.at[1]);
+      const m = this.marks.get(t.id)!, open = todo.has(t.id), d = Math.hypot(me.x - t.at[0], me.z - t.at[1]);
       m.visible = open;
       if (!open) continue;
       m.position.y = 1.7 + Math.sin(this.age * 3) * 0.08; m.rotation.y = this.age * 1.5;

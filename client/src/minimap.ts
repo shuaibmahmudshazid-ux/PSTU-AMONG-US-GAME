@@ -44,6 +44,7 @@ export class MapView {
   private big: CanvasRenderingContext2D;
   private fit = { k: 1, ox: 0, oy: 0 };
   private at = { x: 0, z: 0, heading: 0 };
+  private drawn = '';
 
   constructor(private map: GameMap, small: HTMLCanvasElement, private bigCanvas: HTMLCanvasElement, private panel: HTMLElement) {
     this.image = draw(map, 2);
@@ -115,6 +116,9 @@ export class MapView {
   update(x: number, z: number, heading: number) {
     this.at = { x, z, heading };
     if (this.open) { this.drawBig(); return; }
+    const now = `${x},${z},${heading},${this.zone?.id},${this.marks.join()},${this.peers.map((p) => [p.x, p.z, p.color, p.name])}`;
+    if (now === this.drawn) return; // the same picture again
+    this.drawn = now;
     const { minX, minZ } = this.map.bounds, g = this.small, span = 220; // meters shown
     g.fillStyle = '#c9d8ac'; g.fillRect(0, 0, 360, 360);
     const k = 360 / span;

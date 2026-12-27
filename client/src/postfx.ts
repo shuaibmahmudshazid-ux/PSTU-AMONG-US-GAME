@@ -23,6 +23,7 @@ export class PostFx {
     const rt = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
       samples: touch ? 0 : 2,
+      resolveDepthBuffer: false, // no pass reads the depth
     });
     this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
@@ -46,6 +47,14 @@ export class PostFx {
       this.bloom.strength = 0.36;
       this.bloom.radius = 0.45;
     }
+  }
+
+  /** Prepares the shaders of the scene together, for the picture they will be drawn into. */
+  async compile(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+    renderer.setRenderTarget(this.composer.readBuffer);
+    const ready = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await ready;
   }
 
   resize(w: number, h: number, pixelRatio: number) {

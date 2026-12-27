@@ -163,6 +163,11 @@ Phases: `lobby -> countdown (5 s) -> playing -> talk (20 s) -> vote -> result (7
 10. Avoid the element id `google`: it hides `window.google` and once broke the login script.
 11. Code style: short comments that say why, few abstractions, no new package without a good reason.
 12. Things that glow (`emissive`) must be in the scene before `separateGlow(scene)` runs in `main.ts`, or call it for them. On the owner's phone the orange of the task signs covered the bridge and lamp posts, because they shared one shader program.
+13. Speed without a change in the picture (28 December 2026, compared pixel by pixel):
+    - Flat see-through layers use `forceSinglePass`; `foldedFirst()` in `ground.ts` keeps the order the two passes had. Without the flag three.js draws them twice and checks their shaders in every frame.
+    - The sky is drawn after all solid things (`renderOrder` 100, farthest depth). The mirror in the water is only drawn while a pond is in view.
+    - All shaders are made together before the first picture, and again before the lamps go on or off (`env.prepare`). Changing the number of lights in any other way stops the game for about 2 seconds.
+    - What `buildScene()` returns has `matrixAutoUpdate` off: something there that should move needs `updateMatrix()`.
 
 ## 9. Changing the campus
 

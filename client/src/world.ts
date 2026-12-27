@@ -195,6 +195,9 @@ export function buildScene(map: GameMap, maxAnisotropy: number): THREE.Scene {
   addLandmarks(scene, map, maxAnisotropy);
   scene.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.castShadow = o.receiveShadow = true; });
   addGround(scene, map, maxAnisotropy);
+  // Nothing built here ever moves (but the sun with its shadow does): its matrices are worked out once, not in every frame.
+  scene.updateMatrixWorld(true);
+  for (const root of scene.children) if (root !== sun && root !== sun.target) root.traverse((o) => { o.matrixAutoUpdate = false; });
   return scene;
 }
 
