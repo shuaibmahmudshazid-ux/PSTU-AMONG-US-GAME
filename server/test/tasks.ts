@@ -33,7 +33,7 @@ check('no box stands in a wall, tree, road or water', TASKS.filter(({ at: [x, z]
 }).length === 0);
 
 const PORT = 2597;
-const server = spawn(process.execPath, ['--import', './json-hook.mjs', 'src/index.ts'], { env: { ...process.env, PORT: String(PORT), HASTE: '10', TASKS: '2', ZONE: 'pond', TASK_POOL: 'pond,paris,store,fish' }, stdio: ['ignore', 'pipe', 'inherit'] });
+const server = spawn(process.execPath, ['--import', './json-hook.mjs', 'src/index.ts'], { env: { ...process.env, PORT: String(PORT), LOGIN: 'off', HASTE: '10', TASKS: '2', ZONE: 'pond', TASK_POOL: 'pond,paris,store,fish' }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise<void>((ok) => server.stdout.on('data', (d) => { if (String(d).includes('ready')) ok(); }));
 console.info = () => {};
 try {

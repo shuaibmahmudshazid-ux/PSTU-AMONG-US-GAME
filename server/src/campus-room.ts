@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { Room, type Client } from '@colyseus/core';
+import { ErrorCode, Room, ServerError, type Client } from '@colyseus/core';
 import { schema, t, type SchemaType } from '@colyseus/schema';
 import { CollisionWorld } from '../../shared/collision.ts';
 import { map } from '../../shared/map.ts';
@@ -11,6 +11,7 @@ import {
 } from '../../shared/rules.ts';
 import { TASK_BY_ID, TASK_RANGE, TASK_SECONDS, TASKS, TASKS_EACH } from '../../shared/tasks.ts';
 import { type PlayZone, ZONE_BY_ID, ZONES } from '../../shared/zones.ts';
+import { type Account, checkLogin } from './login.ts';
 import { VoiceDesk } from './voice.ts';
 import { atRest, isStep, place, pushApart, simulate, TICK, type Step } from '../../shared/physics.ts';
 
@@ -52,11 +53,15 @@ export class CampusRoom extends Room<{ state: State }> {
   maxMessagesPerSecond = 90;
   patchRate = 50;
   private hidden = new Map<string, Private>();
+  private accounts = new Map<string, string>(); // Google account -> player
+  private waiting = new Map<string, { reject: Function }>(); // lost players who may still come back
   private voice = new VoiceDesk(() => this.clients, { get: (id) => this.state.players.get(id) }, () => this.state.phase as Phase);
   private zone: PlayZone = ZONES[0];
   private played = ''; // the zone of the last game
   private callAt = 0; // no emergency meeting before this time
   private timer?: { clear(): void };
+
+  static async onAuth(token: string) { return checkLogin(token); }
 
   async onCreate() {
     let code = '';
@@ -107,6 +112,12 @@ export class CampusRoom extends Room<{ state: State }> {
   }
 
   onJoin(client: Client, options?: { name?: unknown; look?: unknown }) {
+    const sub = (client.auth as Account | undefined)?.sub, old = sub && this.accounts.get(sub);
+    if (old) { // one account, one player; only a lost one makes way
+      if (!this.waiting.has(old)) throw new ServerError(ErrorCode.APPLICATION_ERROR, 'same account');
+      this.waiting.get(old)!.reject();
+    }
+    if (sub) this.accounts.set(sub, client.sessionId);
     const p = new Player(), i = this.state.players.size;
     p.name = cleanName(options?.name) || `Player ${i + 1}`;
     p.color = COLORS.findIndex((_, c) => this.colorFree(c));
@@ -121,18 +132,24 @@ export class CampusRoom extends Room<{ state: State }> {
   /** Lost connection: the player stays in the game for a while and may come back. */
   onDrop(client: Client) {
     const p = this.state.players.get(client.sessionId);
-    if (p) p.online = false;
+    if (!p) return; // was refused in onJoin
+    p.online = false;
     this.hidden.get(client.sessionId)!.queue = [];
     this.check(client.sessionId);
-    this.allowReconnection(client, REJOIN_SECONDS).catch(() => {}); // onLeave runs when time is up
+    const back = this.allowReconnection(client, REJOIN_SECONDS); // onLeave runs when time is up
+    this.waiting.set(client.sessionId, back);
+    back.catch(() => {});
   }
   onReconnect(client: Client) {
+    this.waiting.delete(client.sessionId);
     const p = this.state.players.get(client.sessionId);
     if (p) p.online = true;
     this.sendRole(client);
     if (!this.state.players.get(this.state.host)?.online) this.state.host = client.sessionId;
   }
   onLeave(client: Client) {
+    this.waiting.delete(client.sessionId);
+    for (const [sub, id] of this.accounts) if (id === client.sessionId) this.accounts.delete(sub);
     this.state.players.delete(client.sessionId);
     this.hidden.delete(client.sessionId);
     this.voice.leave(client.sessionId);

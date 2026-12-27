@@ -24,7 +24,7 @@ const turn = iceServers('p1').at(-1)!;
 check('TURN login runs out and does not show the secret', /^\d+:p1$/.test(turn.username!) && !JSON.stringify(iceServers('p1')).includes('test-secret') && turn.credential!.length === 28);
 
 const PORT = 2596;
-const server = spawn(process.execPath, ['--import', './json-hook.mjs', 'src/index.ts'], { env: { ...process.env, PORT: String(PORT), HASTE: '10', ZONE: 'pond' }, stdio: ['ignore', 'pipe', 'inherit'] });
+const server = spawn(process.execPath, ['--import', './json-hook.mjs', 'src/index.ts'], { env: { ...process.env, PORT: String(PORT), LOGIN: 'off', HASTE: '10', ZONE: 'pond' }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise<void>((ok) => server.stdout.on('data', (d) => { if (String(d).includes('ready')) ok(); }));
 console.info = () => {};
 try {

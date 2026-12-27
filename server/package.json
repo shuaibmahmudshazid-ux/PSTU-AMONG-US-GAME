@@ -10,6 +10,7 @@
     "test:physics": "node --import ./json-hook.mjs test/physics.ts",
     "test:roles": "node --import ./json-hook.mjs test/roles.ts",
     "test:tasks": "node --import ./json-hook.mjs test/tasks.ts",
+    "test:login": "node --import ./json-hook.mjs test/login.ts",
     "test:voice": "node --import ./json-hook.mjs test/voice.ts",
     "test:voice:browser": "node --import ./json-hook.mjs test/voice-browser.ts",
     "fake": "node --import ./json-hook.mjs test/fill-room.ts"
@@ -17,7 +18,8 @@
   "dependencies": {
     "@colyseus/core": "^0.18.30",
     "@colyseus/schema": "^5.0.53",
-    "@colyseus/ws-transport": "^0.18.5"
+    "@colyseus/ws-transport": "^0.18.5",
+    "jose": "^6.3.1"
   },
   "devDependencies": {
     "@colyseus/sdk": "^0.18.10",

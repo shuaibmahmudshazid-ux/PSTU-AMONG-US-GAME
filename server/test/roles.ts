@@ -8,7 +8,7 @@ import { ZONE_BY_ID } from '../../shared/zones.ts';
 import { KEY_RUN, Predictor, TICK } from '../../shared/physics.ts';
 
 const PORT = 2598;
-const server = spawn(process.execPath, ['--import', './json-hook.mjs', 'src/index.ts'], { env: { ...process.env, PORT: String(PORT), HASTE: '10', ZONE: 'pond' }, stdio: ['ignore', 'pipe', 'inherit'] });
+const server = spawn(process.execPath, ['--import', './json-hook.mjs', 'src/index.ts'], { env: { ...process.env, PORT: String(PORT), LOGIN: 'off', HASTE: '10', ZONE: 'pond' }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise<void>((ok) => server.stdout.on('data', (d) => { if (String(d).includes('ready')) ok(); }));
 console.info = () => {};
 let failed = 0;

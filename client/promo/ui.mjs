@@ -5,7 +5,7 @@ import { build, chrome, client, finish, here, run, serve, temp, wait } from './c
 
 const PORT = 2594, WEB = 5194, site = join(temp, 'site');
 build('.', site, { VITE_SERVER_URL: `ws://localhost:${PORT}`, VITE_TEST: '1' });
-await Promise.all([serve(site, WEB), run(['--import', './json-hook.mjs', 'src/index.ts'], { PORT: String(PORT) }, 'ready')]);
+await Promise.all([serve(site, WEB), run(['--import', './json-hook.mjs', 'src/index.ts'], { PORT: String(PORT), LOGIN: 'off' }, 'ready')]);
 
 const SETUP = `
   while (!window.game?.net) await new Promise((r) => setTimeout(r, 100));

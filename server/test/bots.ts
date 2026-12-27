@@ -8,7 +8,7 @@ import { inRect, ZONE_BY_ID } from '../../shared/zones.ts';
 import { atRest, KEY_JUMP, KEY_RUN, Predictor, RUN, TICK } from '../../shared/physics.ts';
 
 const PORT = 2599, LAG = 60;
-const server = spawn(process.execPath, ['--import', './json-hook.mjs', 'src/index.ts'], { env: { ...process.env, PORT: String(PORT), LAG: String(LAG) }, stdio: ['ignore', 'pipe', 'inherit'] });
+const server = spawn(process.execPath, ['--import', './json-hook.mjs', 'src/index.ts'], { env: { ...process.env, PORT: String(PORT), LOGIN: 'off', LAG: String(LAG) }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise<void>((ok) => server.stdout.on('data', (d) => { if (String(d).includes('ready')) ok(); }));
 console.info = () => {}; // the SDK reports its reconnection attempts here
 

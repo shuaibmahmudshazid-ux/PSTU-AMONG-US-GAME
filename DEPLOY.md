@@ -6,6 +6,18 @@ Age **Render**, tarpor **Vercel**. Karon Vercel er lagbe Render er thikana.
 
 `render.yaml`, `vercel.json` ar notun code GitHub er `main` branch e thaka lagbe.
 
+## 0.1 Google login (Firebase)
+
+Player ra Google diye login kore, Firebase project `pstu-among-us-game` er maddhome. Project er tothyo `shared/firebase.ts` e ache; oigulo gopon na.
+
+Je je thikana theke login hobe, ta Firebase ke janate hoy:
+
+1. https://console.firebase.google.com/project/pstu-among-us-game/authentication/settings kholo.
+2. **Authorized domains → Add domain**: `localhost` (nijer computer e test er jonno).
+3. Dhap 2 er pore Vercel er thikana ta o jog koro, jemon `tomar-game.vercel.app` (`https://` chhara).
+
+Bot diye test korte login bondho korte: `server/.env` e `LOGIN=off` ar `client/.env` e `VITE_LOGIN=off`. Online e eta kaj kore na.
+
 ## 1. Render: game server
 
 1. https://render.com e GitHub account diye dhoko.
@@ -22,7 +34,7 @@ Age **Render**, tarpor **Vercel**. Karon Vercel er lagbe Render er thikana.
 4. **Environment Variables** e eta dao:
    - Key: `VITE_SERVER_URL`
    - Value: Render er thikana (`https://...onrender.com`)
-5. **Deploy** chapo. Shesh hole je link pabe, setai game er link.
+5. **Deploy** chapo. Shesh hole je link pabe, setai game er link. Oi thikana ta Firebase er **Authorized domains** e jog koro (dhap 0.1), na hole login hobe na.
 
 `VITE_SERVER_URL` na dile build ichchha korei thame ar karon ta lekhe. Pore bodlale Vercel e **Redeploy** korte hobe, karon thikana ta build er shomoy boshe jay.
 
@@ -46,4 +58,6 @@ Age **Render**, tarpor **Vercel**. Karon Vercel er lagbe Render er thikana.
 |---|---|
 | Vercel build e "Set VITE_SERVER_URL" | Dhap 2 er 4 number koro, tarpor Redeploy |
 | "সার্ভারের সাথে যোগাযোগ করা যাচ্ছে না" | Render e service chalu kina ar `VITE_SERVER_URL` thik kina dekho |
+| "এই ঠিকানা থেকে লগইন এখনো চালু হয়নি" | Page er thikana Firebase er Authorized domains e jog koro (dhap 0.1) |
+| Messenger/Facebook er bhitor theke login hoy na | Google oikhane login atkay. Link ta Chrome ba Safari te kholo |
 | Render build fail | Render er **Logs** er shesh koyek line amake pathao |

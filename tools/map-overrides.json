@@ -1,5 +1,5 @@
 {
-  "_help": "OSM er bhul ekhane thik koro. Key = OSM id (game e building er label e dekha jay). name, levels (koy tola), hide: true. Tarpor: node tools/build-map.mjs",
+  "_help": "OSM er bhul ekhane thik koro. Key = OSM id (game e building er label e dekha jay). name, levels (koy tola), hide: true, at: [x, z] (nam er jayga). Tarpor: node tools/build-map.mjs",
   "w367200650": { "name": "Fazilatunnesa Mujib Hall" },
   "w367295753": { "name": "Sheikh Fazilatunnesa Mujib Hall" },
   "w367270940": { "name": "Sufia Kamal Hall" },
@@ -23,6 +23,7 @@
   "w367202906": { "name": "Health Care Centre", "levels": 1 },
   "w1352842179": { "levels": 3 },
   "w367207567": { "name": "Keramat Ali Hall Road" },
+  "n3711613886": { "name": "Paris Road", "at": [-214, 26.2] },
   "n10055714950": { "hide": true },
   "n10046477310": { "hide": true }
 }

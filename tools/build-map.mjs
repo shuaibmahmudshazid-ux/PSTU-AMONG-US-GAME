@@ -133,7 +133,7 @@ for (const el of raw) {
     const at = project(el);
     if (!name || !inBounds(at)) continue;
     const kind = t.barrier === 'gate' ? 'gate' : t.historic === 'memorial' ? 'memorial' : 'place';
-    map.points.push({ id, name, kind, at });
+    map.points.push({ id, name, kind, at: fix.at ?? at });
     continue;
   }
 

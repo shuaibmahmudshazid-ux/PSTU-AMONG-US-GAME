@@ -2,6 +2,7 @@ import { cleanCode, cleanName, COLORS, MAX_PLAYERS, MIN_PLAYERS } from '../../sh
 import { CHOICES } from '../../shared/rules.ts';
 import { ZONES } from '../../shared/zones.ts';
 import { lang, num, onLang, say, tr } from './lang.ts';
+import { Login } from './login.ts';
 import type { Net } from './net.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -14,9 +15,14 @@ export class Lobby {
   private busy = true; // a reloaded page first tries to get back into its game
   private name = $<HTMLInputElement>('name');
   private code = $<HTMLInputElement>('code');
+  private login = new Login(() => this.signedIn());
 
   constructor(private net: Net, wardrobe: { look: number }, private onSolo: () => void) {
     this.name.value = localStorage.getItem('pstu-name') ?? '';
+    net.token = () => this.login.token();
+    net.onLogin = () => void this.login.out();
+    $('google-out').addEventListener('click', () => { net.error = ''; void this.login.out(); });
+    $('google-button').addEventListener('click', () => { net.error = ''; void this.login.in(); });
     this.code.value = cleanCode(new URLSearchParams(location.search).get('room') ?? '');
     this.code.addEventListener('input', () => { this.code.value = cleanCode(this.code.value); });
     $('create').addEventListener('click', () => this.go((name) => net.create(name, wardrobe.look)));
@@ -58,6 +64,11 @@ export class Lobby {
     net.rejoin().then(() => { this.busy = false; this.draw(); });
   }
 
+  private signedIn() {
+    if (this.login.signedIn) { this.net.error = ''; if (!this.name.value) this.name.value = cleanName(this.login.name); }
+    this.draw();
+  }
+
   private async go(enter: (name: string) => Promise<boolean>) {
     const name = cleanName(this.name.value);
     if (!name) { this.net.error = tr('আগে তোমার নাম লেখো।', 'Write your name first.'); this.draw(); this.name.focus(); return; }
@@ -72,7 +83,7 @@ export class Lobby {
 
   draw() {
     const { net } = this, s = net.state, inRoom = !!net.room && !!s?.players, phase = inRoom ? s!.phase : '';
-    const now = JSON.stringify([lang, phase, this.solo, this.busy, net.waking, net.lost, net.error, net.id, s?.host, s?.countdown, s?.zone, s?.pick, s?.voteTime, s?.killTime,
+    const now = JSON.stringify([lang, phase, this.login.ready, this.login.known, this.login.busy, this.login.problem, this.login.name, this.solo, this.busy, net.waking, net.lost, net.error, net.id, s?.host, s?.countdown, s?.zone, s?.pick, s?.voteTime, s?.killTime,
       [...net.players.values()].map((p) => [p.name, p.color, p.online])]);
     if (now === this.shown) return; // positions change 20 times a second, this screen does not
     this.shown = now;
@@ -85,6 +96,20 @@ export class Lobby {
     $('error').hidden = !net.error;
     for (const id of ['create', 'join']) $<HTMLButtonElement>(id).disabled = this.busy;
     $('create').textContent = this.busy && net.waking ? tr('সার্ভার জাগছে, ১ মিনিট লাগতে পারে…', 'Waking the server, up to a minute…') : this.busy ? tr('অপেক্ষা করো…', 'Please wait…') : tr('নতুন রুম খোলো', 'Create a room');
+    $('create').hidden = $('join-form').hidden = !this.login.ready;
+    $('login').hidden = this.login.ready;
+    $('google-in').hidden = !this.login.signedIn;
+    $('google-name').textContent = tr('Google এ লগইন করা আছে', 'Signed in with Google') + (this.login.name ? ` · ${this.login.name}` : '');
+    const google = $<HTMLButtonElement>('google-button'), { problem } = this.login;
+    google.hidden = this.login.inApp || problem === 'load';
+    google.disabled = !this.login.known || this.login.busy;
+    $('google-label').textContent = !this.login.known || this.login.busy ? tr('অপেক্ষা করো…', 'Please wait…') : tr('Google দিয়ে লগইন করো', 'Sign in with Google');
+    $('google-text').textContent = this.login.inApp ? tr('Google এখানে লগইন করতে দেয় না। লিংকটা Chrome বা Safari তে খোলো।', 'Google does not allow sign-in here. Open this link in Chrome or Safari.')
+      : problem === 'load' ? tr('লগইন লোড হয়নি। ইন্টারনেট দেখে পেজ আবার খোলো।', 'The login did not load. Check the internet and reload the page.')
+      : problem === 'popup' ? tr('ব্রাউজার লগইনের জানালা আটকে দিয়েছে। পপ-আপ চালু করে আবার চাপো।', 'The browser blocked the login window. Allow pop-ups and press again.')
+      : problem === 'domain' ? tr('এই ঠিকানা থেকে লগইন এখনো চালু হয়নি।', 'Sign-in is not enabled for this address yet.')
+      : problem ? tr('লগইন হয়নি। আবার চেষ্টা করো।', 'The login did not work. Try again.')
+      : tr('অনলাইনে খেলতে লগইন করো।', 'Sign in to play online.');
     $('leave').hidden = !this.solo && !inRoom;
     $('leave').textContent = this.solo ? tr('প্রথম পাতা', 'Home') : tr('রুম ছাড়ো', 'Leave room');
     document.body.classList.toggle('in-lobby', phase === 'lobby');

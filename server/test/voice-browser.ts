@@ -61,7 +61,7 @@ async function serveBuild() {
 }
 
 const [, , url] = await Promise.all([
-  start(process.execPath, ['--import', './json-hook.mjs', 'src/index.ts'], { PORT: String(PORT), HASTE: '4', ZONE: 'pond' }, '.', /ready/),
+  start(process.execPath, ['--import', './json-hook.mjs', 'src/index.ts'], { PORT: String(PORT), LOGIN: 'off', HASTE: '4', ZONE: 'pond' }, '.', /ready/),
   serveBuild(),
   start(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${join(dir, 'profile')}`, '--no-first-run', '--mute-audio', '--window-size=480,360', '--use-fake-device-for-media-stream',
     `--use-file-for-fake-audio-capture=${wav}`, '--autoplay-policy=no-user-gesture-required', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', 'about:blank'],

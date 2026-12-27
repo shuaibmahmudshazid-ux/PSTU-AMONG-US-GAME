@@ -23,6 +23,8 @@ const TOKEN = 'pstu-rejoin'; // lets a reloaded page back into its game
 
 const explain = (e: unknown) => {
   const { code, message = '' } = (e ?? {}) as { code?: number; message?: string };
+  if (message === 'login needed') return tr('আগে Google দিয়ে লগইন করো।', 'Sign in with Google first.');
+  if (message === 'same account') return tr('এই Google অ্যাকাউন্ট দিয়ে একজন আগেই রুমে আছে।', 'This Google account is already in the room.');
   if (/not found|no rooms|invalid room/i.test(message)) return tr('এই কোডে কোনো রুম নেই।', 'There is no room with this code.');
   if (/locked|full|already/i.test(message)) return tr('রুম ভর্তি, নয়তো খেলা শুরু হয়ে গেছে।', 'The room is full, or the game has already started.');
   return code && code >= 400 && code < 600 ? tr('রুমে ঢোকা গেল না।', 'Could not enter the room.') : tr('সার্ভারের সাথে যোগাযোগ করা যাচ্ছে না।', 'Cannot reach the server.');
@@ -42,6 +44,8 @@ export class Net {
   onKilled = (_by: string) => {};
   onVoice = (_s: VoiceState) => {};
   onSignal = (_l: Letter) => {};
+  token = async () => '';             // proof of the Google login, '' without
+  onLogin = () => {};                 // the server wants a new login
   onChange = () => {};                // room, phase or players may have changed
   onSnap = (_heading: number) => {};  // the server moved us (start or end of a game)
   readonly me: Predictor;
@@ -86,7 +90,9 @@ export class Net {
     this.error = '';
     try {
       await this.wake();
-      const room = await open(new Client(URL_));
+      const client = new Client(URL_);
+      client.auth.token = await this.token();
+      const room = await open(client);
       let placed = false;
       this.me.reset(); this.role = null;
       this.room = room; this.lost = false;
@@ -130,6 +136,7 @@ export class Net {
     } catch (e) {
       sessionStorage.removeItem(TOKEN);
       if (!quiet) this.error = explain(e);
+      if ((e as Error)?.message === 'login needed') this.onLogin();
       this.onChange();
       return false;
     }
