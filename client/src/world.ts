@@ -81,7 +81,7 @@ const tintBrick = () => canvasTexture(256, 256, (g) => {
   }
 });
 
-function addBuildings(scene: THREE.Scene, map: GameMap, maxAnisotropy: number, texSize: 256 | 512) {
+function addBuildings(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
   const walls = new Map<StyleName, Batch>(), plain = new Batch(), brick = new Batch();
   const roof = new THREE.Color(0xb0aaa0), white = new THREE.Color(0xffffff);
   const color = (hex: number) => new THREE.Color(hex);
@@ -150,11 +150,7 @@ function addBuildings(scene: THREE.Scene, map: GameMap, maxAnisotropy: number, t
     addRoofItems(b, h);
   });
   for (const [name, batch] of walls) {
-    const t = canvasTexture(texSize, texSize, (g) => {
-      if (texSize !== 512) g.scale(texSize / 512, texSize / 512);
-      STYLES[name].paint(g);
-      weather(g);
-    });
+    const t = canvasTexture(512, 512, (g) => { STYLES[name].paint(g); weather(g); });
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = Math.min(8, maxAnisotropy);
     scene.add(batch.mesh(makeFacadePbrMaterial(t, Boolean((STYLES[name] as Style).brick))));
@@ -183,14 +179,10 @@ function addLandmarks(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
   if (firstGate) scene.add(firstGate);
   const minar = createShahidMinar(map);
   if (minar) scene.add(minar);
-  const bazaar = createBazaar(map);
-  bazaar.traverse((o) => { if (o instanceof THREE.Mesh) o.userData.noShadow = true; });
-  scene.add(createRoadside(), createCampusDetails(), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBridge(), createCementBridges(), bazaar);
+  scene.add(createRoadside(), createCampusDetails(), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBridge(), createCementBridges(), createBazaar(map));
 }
 
-const yieldFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
-
-export async function buildScene(map: GameMap, maxAnisotropy: number, texSize: 256 | 512 = 256): Promise<THREE.Scene> {
+export function buildScene(map: GameMap, maxAnisotropy: number): THREE.Scene {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 110, 560);
@@ -199,17 +191,10 @@ export async function buildScene(map: GameMap, maxAnisotropy: number, texSize: 2
   sun.name = 'sun';
   sun.position.copy(SUN);
   scene.add(sun, sun.target);
-  addBuildings(scene, map, maxAnisotropy, texSize);
-  await yieldFrame();
+  addBuildings(scene, map, maxAnisotropy);
   addLandmarks(scene, map, maxAnisotropy);
-  await yieldFrame();
-  scene.traverse((o) => {
-    if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) {
-      o.castShadow = !o.userData.noShadow;
-      o.receiveShadow = true;
-    }
-  });
-  addGround(scene, map, maxAnisotropy, texSize);
+  scene.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.castShadow = o.receiveShadow = true; });
+  addGround(scene, map, maxAnisotropy);
   return scene;
 }
 

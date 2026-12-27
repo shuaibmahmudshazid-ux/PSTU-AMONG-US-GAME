@@ -44,12 +44,10 @@ export class MapView {
   private big: CanvasRenderingContext2D;
   private fit = { k: 1, ox: 0, oy: 0 };
   private at = { x: 0, z: 0, heading: 0 };
-  private lastDraw = 0;
-  private lastSmall = { x: Infinity, z: Infinity, h: Infinity, peers: -1, marks: -1, zone: '' };
 
   constructor(private map: GameMap, small: HTMLCanvasElement, private bigCanvas: HTMLCanvasElement, private panel: HTMLElement) {
-    this.image = draw(map, 1.5);
-    small.width = small.height = 240;
+    this.image = draw(map, 2);
+    small.width = small.height = 360;
     this.small = small.getContext('2d')!;
     this.big = bigCanvas.getContext('2d')!;
     small.addEventListener('click', () => this.toggle());
@@ -116,46 +114,29 @@ export class MapView {
 
   update(x: number, z: number, heading: number) {
     this.at = { x, z, heading };
-    const now = performance.now();
-    if (this.open) {
-      if (now - this.lastDraw >= 90) { this.lastDraw = now; this.drawBig(); }
-      return;
-    }
-    // Throttle 2D minimap redraws to ~15 FPS and skip when stationary (eliminates 60 Hz 2D canvas GPU uploads!)
-    const zId = this.zone?.id ?? '';
-    const moved = Math.hypot(x - this.lastSmall.x, z - this.lastSmall.z) > 0.35
-      || Math.abs(heading - this.lastSmall.h) > 0.04
-      || this.peers.length !== this.lastSmall.peers
-      || this.marks.length !== this.lastSmall.marks
-      || zId !== this.lastSmall.zone;
-    if (!moved && !this.peers.length) return;
-    if (now - this.lastDraw < 66) return;
-    this.lastDraw = now;
-    this.lastSmall = { x, z, h: heading, peers: this.peers.length, marks: this.marks.length, zone: zId };
-
-    const S = 240, H = 120;
+    if (this.open) { this.drawBig(); return; }
     const { minX, minZ } = this.map.bounds, g = this.small, span = 220; // meters shown
-    g.fillStyle = '#c9d8ac'; g.fillRect(0, 0, S, S);
-    const k = S / span;
-    g.setTransform(k, 0, 0, k, H - x * k, H - z * k);
-    g.drawImage(this.image, minX, minZ, this.image.width / 1.5, this.image.height / 1.5);
+    g.fillStyle = '#c9d8ac'; g.fillRect(0, 0, 360, 360);
+    const k = 360 / span;
+    g.setTransform(k, 0, 0, k, 180 - x * k, 180 - z * k);
+    g.drawImage(this.image, minX, minZ, this.image.width / 2, this.image.height / 2);
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (this.zone) {
       const { rect: [x0, z0, x1, z1], table } = this.zone;
-      this.edge(g, [H + (x0 - x) * k, H + (z0 - z) * k, H + (x1 - x) * k, H + (z1 - z) * k], 3.5);
-      this.dot(g, H + (table[0] - x) * k, H + (table[1] - z) * k, 7);
+      this.edge(g, [180 + (x0 - x) * k, 180 + (z0 - z) * k, 180 + (x1 - x) * k, 180 + (z1 - z) * k], 5);
+      this.dot(g, 180 + (table[0] - x) * k, 180 + (table[1] - z) * k, 10);
     }
     for (const [mx, mz] of this.marks) { // those outside the picture sit on its edge
-      const edge = (v: number) => Math.max(12, Math.min(S - 12, H + v * k));
-      this.mark(g, edge(mx - x), edge(mz - z), 10);
+      const edge = (v: number) => Math.max(18, Math.min(342, 180 + v * k));
+      this.mark(g, edge(mx - x), edge(mz - z), 15);
     }
     for (const p of this.peers) {
-      const px = H + (p.x - x) * k, py = H + (p.z - z) * k;
-      const inside = px >= 12 && px <= S - 12 && py >= 12 && py <= S - 12;
-      const cx = Math.max(12, Math.min(S - 12, px)), cy = Math.max(12, Math.min(S - 12, py));
-      this.peer(g, cx, cy, inside ? 7 : 5.5, p.color, p.name, inside);
+      const px = 180 + (p.x - x) * k, py = 180 + (p.z - z) * k;
+      const inside = px >= 16 && px <= 344 && py >= 16 && py <= 344;
+      const cx = Math.max(16, Math.min(344, px)), cy = Math.max(16, Math.min(344, py));
+      this.peer(g, cx, cy, inside ? 10 : 8, p.color, p.name, inside);
     }
-    this.arrow(g, H, H, heading, 9.5);
+    this.arrow(g, 180, 180, heading, 14);
   }
 
   private drawBig() {

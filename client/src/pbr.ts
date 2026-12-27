@@ -80,8 +80,7 @@ export function enhanceAtmosphere(
         #endif
       `);
   };
-  // Share program across all materials with the same shader tag (uFresnel is a uniform, so no duplicate compiles!)
-  mat.customProgramCacheKey = () => `atmo_${tag}`;
+  mat.customProgramCacheKey = () => `${tag}_${fresnelStrength.toFixed(2)}`;
   return mat;
 }
 
@@ -140,18 +139,9 @@ function finalizeDataTex(c: HTMLCanvasElement, aniso = 8): THREE.CanvasTexture {
 
 let envMapCache: THREE.CanvasTexture | undefined;
 let envCanvasCache: HTMLCanvasElement | undefined;
-let envMapEnabled = true;
-let lastEnvMode: 'day' | 'sunset' | 'night' = 'day';
-
-/** Disables PMREM environment reflection map on Low-end devices before scene creation (saves 50% shader compile & fragment cost!). */
-export function setEnvMapEnabled(on: boolean) {
-  envMapEnabled = on;
-}
 
 function paintEnvCanvas(c: HTMLCanvasElement, mode: 'day' | 'sunset' | 'night') {
   const g = c.getContext('2d')!;
-  g.save();
-  g.setTransform(c.width / 512, 0, 0, c.height / 256, 0, 0);
   const grad = g.createLinearGradient(0, 0, 0, 256);
   if (mode === 'night') {
     grad.addColorStop(0.0, '#02050c');
@@ -175,7 +165,6 @@ function paintEnvCanvas(c: HTMLCanvasElement, mode: 'day' | 'sunset' | 'night') 
     moon.addColorStop(1, '#6a94d400');
     g.fillStyle = moon;
     g.fillRect(148, 36, 64, 64);
-    g.restore();
     return;
   }
   if (mode === 'sunset') {
@@ -192,7 +181,6 @@ function paintEnvCanvas(c: HTMLCanvasElement, mode: 'day' | 'sunset' | 'night') 
     sunGrad.addColorStop(1, '#ff984400');
     g.fillStyle = sunGrad;
     g.fillRect(235, 42, 140, 140);
-    g.restore();
     return;
   }
   grad.addColorStop(0.0, '#4c84c8');
@@ -226,24 +214,19 @@ function paintEnvCanvas(c: HTMLCanvasElement, mode: 'day' | 'sunset' | 'night') 
   sunGrad.addColorStop(1, '#ffefc800');
   g.fillStyle = sunGrad;
   g.fillRect(240, 20, 130, 130);
-  g.restore();
 }
 
 /** Repaints the shared reflection envMap for Day, Sunset, or Night (updates all PBR materials in <0.5ms!). */
 export function updateCampusEnvMap(mode: 'day' | 'sunset' | 'night') {
-  if (!envMapEnabled) return;
   campusEnvMap();
-  if (mode === lastEnvMode) return;
-  lastEnvMode = mode;
   paintEnvCanvas(envCanvasCache!, mode);
   envMapCache!.needsUpdate = true;
 }
 
-/** Equirectangular campus sky + sun + tree-line reflection map for PBR materials (null on Low tier). */
-export function campusEnvMap(): THREE.CanvasTexture | null {
-  if (!envMapEnabled) return null;
+/** Equirectangular campus sky + sun + tree-line reflection map for PBR materials. */
+export function campusEnvMap(): THREE.CanvasTexture {
   if (envMapCache) return envMapCache;
-  const [c] = makeCanvas(256, 128);
+  const [c] = makeCanvas(512, 256);
   envCanvasCache = c;
   paintEnvCanvas(c, 'day');
   const t = new THREE.CanvasTexture(c);
@@ -305,25 +288,24 @@ export function makeBrickPbr(
     }
   }
 
-  // Fast procedural FBM weathering & baked crevice AO (4x4 macro grid -> 4x faster boot, identical look!)
+  // Procedural FBM weathering & baked crevice AO into mortar/brick seams
   const imgA = ag.getImageData(0, 0, w, h);
   const imgH = hg.getImageData(0, 0, w, h);
   const ad = imgA.data, hd = imgH.data;
-  for (let py = 0; py < h; py += 4) {
-    for (let px = 0; px < w; px += 4) {
-      const n = fbm2D((px / w) * 8, (py / h) * 8, 8, 2, seed + 5);
+  for (let py = 0; py < h; py += 2) {
+    for (let px = 0; px < w; px += 2) {
+      const n = fbm2D((px / w) * 8, (py / h) * 8, 8, 3, seed + 5);
       const grain = 0.88 + n * 0.24;
-      const hMul = 0.9 + n * 0.2;
-      for (let dy = 0; dy < 4 && py + dy < h; dy++) {
-        for (let dx = 0; dx < 4 && px + dx < w; dx++) {
+      for (let dy = 0; dy < 2; dy++) {
+        for (let dx = 0; dx < 2; dx++) {
           const idx = ((py + dy) * w + (px + dx)) * 4;
+          // Recessed mortar gets subtle crevice AO darkening
           const ao = hd[idx] < 100 ? 0.82 : 1.0;
-          const k = grain * ao;
-          ad[idx] = Math.min(255, (ad[idx] * k) | 0);
-          ad[idx + 1] = Math.min(255, (ad[idx + 1] * k) | 0);
-          ad[idx + 2] = Math.min(255, (ad[idx + 2] * k) | 0);
-          const hv = Math.min(255, (hd[idx] * hMul) | 0);
-          hd[idx] = hd[idx + 1] = hd[idx + 2] = hv;
+          ad[idx] = Math.min(255, Math.round(ad[idx] * grain * ao));
+          ad[idx + 1] = Math.min(255, Math.round(ad[idx + 1] * grain * ao));
+          ad[idx + 2] = Math.min(255, Math.round(ad[idx + 2] * grain * ao));
+          hd[idx] = Math.min(255, Math.max(0, Math.round(hd[idx] * (0.9 + n * 0.2))));
+          hd[idx + 1] = hd[idx + 2] = hd[idx];
         }
       }
     }
@@ -407,15 +389,12 @@ export function makeAdminPlazaPbr(aniso = 8): THREE.MeshStandardMaterial {
     }
   }
 
-  // Fast single-pass ImageData dust grain (replaces 3,200 slow fillRect calls)
-  const aImg = ag.getImageData(0, 0, S, S), ad = aImg.data;
-  for (let i = 0; i < ad.length; i += 4) {
-    const d = ((rnd() - 0.5) * 18) | 0;
-    ad[i] = Math.min(255, Math.max(0, ad[i] + d));
-    ad[i + 1] = Math.min(255, Math.max(0, ad[i + 1] + d));
-    ad[i + 2] = Math.min(255, Math.max(0, ad[i + 2] + d));
+  // Fine outdoor dust grain
+  for (let k = 0; k < 3200; k++) {
+    const px = rnd() * S, py = rnd() * S;
+    ag.fillStyle = rnd() < 0.5 ? '#00000012' : '#ffffff14';
+    ag.fillRect(px, py, 2, 2);
   }
-  ag.putImageData(aImg, 0, 0);
 
   const map = finalizeColorTex(albedoC, aniso);
   const normalMap = heightToNormal(heightC, 2.2);
@@ -434,30 +413,27 @@ export function makeAdminPlazaPbr(aniso = 8): THREE.MeshStandardMaterial {
   });
 }
 
-/** Subtle micro-textured stucco / concrete plaster PBR material (fast 128x128 ImageData). */
+/** Subtle micro-textured stucco / concrete plaster PBR material. */
 export function makePlasterPbr(hex: number, seed = 19, aniso = 8): THREE.MeshStandardMaterial {
-  const S = 128;
+  const S = 256;
   const [albedoC, ag] = makeCanvas(S, S);
   const [heightC, hg] = makeCanvas(S, S);
   const rnd = makeRnd(seed);
   const col = new THREE.Color(hex);
-  const br = (col.r * 255) | 0, bg = (col.g * 255) | 0, bb = (col.b * 255) | 0;
-  const aImg = ag.createImageData(S, S), hImg = hg.createImageData(S, S);
-  const ad = aImg.data, hd = hImg.data;
-  for (let i = 0; i < ad.length; i += 4) {
-    const n = ((rnd() - 0.5) * 16) | 0;
-    ad[i] = Math.min(255, Math.max(0, br + n));
-    ad[i + 1] = Math.min(255, Math.max(0, bg + n));
-    ad[i + 2] = Math.min(255, Math.max(0, bb + n));
-    ad[i + 3] = 255;
-    const hv = 128 + n * 2;
-    hd[i] = hd[i + 1] = hd[i + 2] = hv;
-    hd[i + 3] = 255;
+  ag.fillStyle = `#${col.getHexString()}`;
+  ag.fillRect(0, 0, S, S);
+  hg.fillStyle = '#808080';
+  hg.fillRect(0, 0, S, S);
+
+  for (let i = 0; i < 4500; i++) {
+    const x = rnd() * S, y = rnd() * S;
+    ag.fillStyle = rnd() < 0.5 ? '#0000000f' : '#ffffff12';
+    ag.fillRect(x, y, 2, 2);
+    hg.fillStyle = rnd() < 0.5 ? '#666666' : '#9c9c9c';
+    hg.fillRect(x, y, 2, 2);
   }
-  ag.putImageData(aImg, 0, 0);
-  hg.putImageData(hImg, 0, 0);
   const map = finalizeColorTex(albedoC, aniso);
-  const normalMap = heightToNormal(heightC, 1.3);
+  const normalMap = heightToNormal(heightC, 1.4);
   return new THREE.MeshStandardMaterial({
     map,
     normalMap,
@@ -507,16 +483,15 @@ export function getGatePbrKit(aniso = 8): GatePbrKit {
     0.82,
   );
 
-  // Polished black granite with tiny mineral flecks (fast 128x128 ImageData)
-  const [gC, gg] = makeCanvas(128, 128);
+  // Polished black granite with tiny mineral flecks
+  const [gC, gg] = makeCanvas(256, 256);
   const grnd = makeRnd(311);
-  const gImg = gg.createImageData(128, 128), gd = gImg.data;
-  for (let i = 0; i < gd.length; i += 4) {
-    const r = grnd();
-    const boost = r > 0.94 ? 36 : r > 0.8 ? 14 : 0;
-    gd[i] = 24 + boost; gd[i + 1] = 26 + boost; gd[i + 2] = 30 + boost; gd[i + 3] = 255;
+  gg.fillStyle = '#181a1e';
+  gg.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2400; i++) {
+    gg.fillStyle = grnd() < 0.7 ? '#2c303844' : '#6c74802c';
+    gg.fillRect(grnd() * 256, grnd() * 256, 2, 2);
   }
-  gg.putImageData(gImg, 0, 0);
   const granite = new THREE.MeshStandardMaterial({
     map: finalizeColorTex(gC, aniso),
     roughness: 0.22,
@@ -630,11 +605,11 @@ export function getGatePbrKit(aniso = 8): GatePbrKit {
 }
 
 /**
- * Generates an ultra-fast 64x64 roughness map + indoor room-light emissive mask from a painted building facade:
+ * Generates an ultra-fast 128x128 roughness map + indoor room-light emissive mask from a painted building facade:
  * dark glass window pixels become glossy & reflective in daytime and glow with realistic room lighting at night!
  */
 export function makeFacadePbrMaterial(map: THREE.CanvasTexture, isBrick: boolean): THREE.MeshStandardMaterial {
-  const S = 64;
+  const S = 128;
   const [c, g] = makeCanvas(S, S);
   const [ec, eg] = makeCanvas(S, S);
   g.drawImage(map.image as HTMLCanvasElement, 0, 0, S, S);
@@ -660,8 +635,8 @@ export function makeFacadePbrMaterial(map: THREE.CanvasTexture, isBrick: boolean
   }
   g.putImageData(img, 0, 0);
   eg.putImageData(eImg, 0, 0);
-  const roughnessMap = finalizeDataTex(c, 2);
-  const emissiveMap = finalizeDataTex(ec, 2);
+  const roughnessMap = finalizeDataTex(c, 4);
+  const emissiveMap = finalizeDataTex(ec, 4);
 
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -690,6 +665,5 @@ export function makeFacadePbrMaterial(map: THREE.CanvasTexture, isBrick: boolean
         vec3 roomTint = mix(vec3(1.0, 0.84, 0.56), vec3(0.86, 0.94, 1.0), smoothstep(0.42, 0.84, rh2));
         totalEmissiveRadiance *= roomTint * roomOn * uWinGlow;`);
   };
-  // Brick & plaster facades share ONE compiled WebGLProgram!
-  return enhanceAtmosphere(mat, 0.18, 'facLit');
+  return enhanceAtmosphere(mat, 0.18, isBrick ? 'facBrickLit' : 'facPlasterLit');
 }

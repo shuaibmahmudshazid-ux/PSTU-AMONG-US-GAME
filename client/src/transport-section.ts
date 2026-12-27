@@ -82,9 +82,8 @@ export function createTransportSection(): THREE.Group {
 
   // Sloped corrugated tin roof (slightly higher on east entrance side, sloping down west)
   const roofGeo = new THREE.BoxGeometry(sW, 0.08, sL).rotateZ(-0.07).translate(0.2, sH, 0).applyMatrix4(shedM);
-  const roofTex = corrugatedRoofTexture();
   const roofMat = new THREE.MeshStandardMaterial({
-    map: roofTex, bumpMap: roofTex, bumpScale: 0.05,
+    map: corrugatedRoofTexture(), bumpMap: corrugatedRoofTexture(), bumpScale: 0.05,
     roughness: 0.45, metalness: 0.55, envMap, envMapIntensity: 0.85,
   });
   const roofMesh = new THREE.Mesh(roofGeo, roofMat);
