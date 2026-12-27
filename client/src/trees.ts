@@ -3,8 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { random, type Tree } from '../../shared/trees.ts';
 import { clock, SUN } from './sky.ts';
 
-const CHUNK = 90;      // meters; each chunk is one draw call and is culled as a whole
-const FOG_END = 460;
+const CHUNK = 135;     // meters; larger chunks halve draw calls while preserving crisp culling
+const DEFAULT_FAR = 360;
 
 const BARK = 0x5c4330, LIME = 0xf1efe8, RED = 0xc3352b;
 
@@ -181,8 +181,8 @@ const treeGeometry = (near: boolean) => mergeGeometries([
     branch(0, 2.7, 0, 0.2, 4.8, 0.15, 0.11, 0.05),
   ] : []),
   near
-    ? leafCrown([[0, 5.1, 0, 1.55], [1.45, 4.3, 0.5, 1.25], [-1.35, 4.45, 0.7, 1.25], [-0.25, 4.3, -1.45, 1.25], [0.7, 4.9, -0.7, 1.15]], 5)
-    : leafCrown([[0, 4.7, 0, 2.2]], 5),
+    ? leafCrown([[0, 5.1, 0, 1.55], [1.45, 4.3, 0.5, 1.25], [-1.35, 4.45, 0.7, 1.25], [-0.25, 4.3, -1.45, 1.25], [0.7, 4.9, -0.7, 1.15]], 4)
+    : leafCrown([[0, 4.7, 0, 2.25]], 3),
 ])!;
 
 /** Tall street avenue tree with limewashed foot, red band, forked branches & airy leafy crown. */
@@ -197,8 +197,8 @@ const avenueGeometry = (near: boolean) => mergeGeometries([
     branch(0, 5.8, 0, 0.05, 8.2, -0.1, 0.10, 0.05),
   ] : []),
   near
-    ? leafCrown([[0, 8.5, 0, 1.65], [1.75, 7.4, 0.35, 1.35], [-1.55, 7.6, -0.8, 1.35], [0.15, 7.2, 1.75, 1.3]], 6)
-    : leafCrown([[0, 7.9, 0, 2.45]], 5),
+    ? leafCrown([[0, 8.5, 0, 1.65], [1.75, 7.4, 0.35, 1.35], [-1.55, 7.6, -0.8, 1.35], [0.15, 7.2, 1.75, 1.3]], 4)
+    : leafCrown([[0, 7.9, 0, 2.5]], 3),
 ])!;
 
 /** Weeping mast tree (Debdaru), planted in rows — slender layered leafy spire. */
@@ -206,8 +206,8 @@ const debdaruGeometry = (near: boolean) => mergeGeometries([
   trunk(0.14, 0.11, 0, 0.9, 5, LIME),
   trunk(0.11, 0.08, 0.9, 3.8, 5),
   near
-    ? leafCrown([[0, 2.2, 0, 0.85], [0, 3.2, 0, 0.78], [0, 4.2, 0, 0.65], [0, 5.1, 0, 0.45]], 5)
-    : leafCrown([[0, 3.4, 0, 1.15], [0, 4.8, 0, 0.7]], 3),
+    ? leafCrown([[0, 2.2, 0, 0.85], [0, 3.2, 0, 0.78], [0, 4.2, 0, 0.65], [0, 5.1, 0, 0.45]], 4)
+    : leafCrown([[0, 3.4, 0, 1.2], [0, 4.8, 0, 0.72]], 2),
 ])!;
 
 /** Long folded leaves around a stem. droop = how far the tips hang down. */
@@ -370,10 +370,13 @@ interface Chunk { center: THREE.Vector3; near: THREE.InstancedMesh; far: THREE.I
 
 export class Trees {
   private chunks: Chunk[] = [];
+  private lastX = Infinity;
+  private lastZ = Infinity;
+  private lastTop = false;
   count = 0;
 
-  /** near: full detail inside this distance. */
-  constructor(scene: THREE.Scene, trees: Tree[], private near: number) {
+  /** near: full detail inside this distance; far: cull distance. */
+  constructor(scene: THREE.Scene, trees: Tree[], private near: number, private farDist = DEFAULT_FAR) {
     const rnd = random(5), spots = new Map<string, Tree[]>();
     for (const t of trees) {
       const key = `${t.kind},${Math.floor(t.at[0] / CHUNK)},${Math.floor(t.at[1] / CHUNK)}`, list = spots.get(key);
@@ -421,17 +424,32 @@ export class Trees {
       far.instanceColor = near.instanceColor;
       far.boundingSphere = near.boundingSphere;
       this.chunks.push({ near, far, center: near.boundingSphere!.center });
-      near.castShadow = far.castShadow = near.receiveShadow = true;
+      // Only nearby detailed tree chunks cast shadows; keep receiveShadow consistent to avoid duplicate shader programs!
+      near.castShadow = true;
+      far.castShadow = false;
+      near.receiveShadow = true;
+      far.receiveShadow = true;
       this.count += list.length;
       scene.add(near, far);
     }
   }
 
+  setDistances(near: number, far: number) {
+    this.near = near;
+    this.farDist = far;
+    this.lastX = Infinity;
+  }
+
   update(x: number, z: number, topView: boolean) {
+    if (topView === this.lastTop && Math.hypot(x - this.lastX, z - this.lastZ) < 3.0) return;
+    this.lastX = x;
+    this.lastZ = z;
+    this.lastTop = topView;
+    const margin = CHUNK * 0.62;
     for (const { near, far, center } of this.chunks) {
-      const d = Math.hypot(center.x - x, center.z - z) - CHUNK * 0.6;
+      const d = Math.hypot(center.x - x, center.z - z) - margin;
       near.visible = !topView && d < this.near;
-      far.visible = topView || (!near.visible && d < FOG_END);
+      far.visible = topView || (!near.visible && d < this.farDist);
     }
   }
 }

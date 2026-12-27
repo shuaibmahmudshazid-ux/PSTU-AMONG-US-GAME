@@ -132,11 +132,28 @@ class RoadLayer {
   }
 }
 
+/** Fast ImageData surface speckle noise (replaces 5000+ slow fillRect scatter calls with <1.5ms typed-array pass). */
+function addSpeckle(g: CanvasRenderingContext2D, rnd: () => number, amount: number, density = 0.28) {
+  const { width: w, height: h } = g.canvas;
+  const img = g.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (rnd() > density) continue;
+    const delta = ((rnd() - 0.5) * amount) | 0;
+    d[i] = Math.min(255, Math.max(0, d[i] + delta));
+    d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + delta));
+    d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + delta));
+  }
+  g.putImageData(img, 0, 0);
+}
+
 /** Repeating pale pattern, multiplied with the layer's colour. `size` = meters per tile. */
-function pattern(size: number, strength: number, paint: (g: CanvasRenderingContext2D, rnd: () => number) => void, anisotropy: number) {
+function pattern(size: number, strength: number, paint: (g: CanvasRenderingContext2D, rnd: () => number) => void, anisotropy: number, texSize: number) {
   let s = 5;
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const map = canvasTexture(512, 512, (g) => paint(g, rnd));
+  const map = canvasTexture(texSize, texSize, (g) => {
+    if (texSize !== 512) g.scale(texSize / 512, texSize / 512);
+    paint(g, rnd);
+  });
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.setScalar(1 / size);
   map.anisotropy = anisotropy;
@@ -145,24 +162,32 @@ function pattern(size: number, strength: number, paint: (g: CanvasRenderingConte
     envMap: campusEnvMap(), envMapIntensity: 0.22,
     vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
   });
-  material.onBeforeCompile = (shader) => { // the same pattern, much larger, hides the repeats
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      diffuseColor.rgb *= mix(1.0, 1.7 * texture2D(map, vMapUv * 0.083 + 0.31).g * (0.55 + 0.6 * texture2D(map, vMapUv * 0.019).g), ${strength.toFixed(2)});`);
+  // Share ONE shader program across all ground layers (uRepStrength is a uniform!)
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uRepStrength = { value: strength };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uRepStrength;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        diffuseColor.rgb *= mix(1.0, 1.7 * texture2D(map, vMapUv * 0.083 + 0.31).g * (0.55 + 0.6 * texture2D(map, vMapUv * 0.019).g), uRepStrength);`);
   };
-  return enhanceAtmosphere(material, 0.06, `groundPbr${strength}`);
+  return enhanceAtmosphere(material, 0.06, 'groundPbr');
 }
 
-function roadMaterial(paint: (g: CanvasRenderingContext2D, rnd: () => number) => void, anisotropy: number, roughness = 0.82, bumpScale = 0.045) {
+function roadMaterial(paint: (g: CanvasRenderingContext2D, rnd: () => number) => void, anisotropy: number, texSize: number, roughness = 0.82, bumpScale = 0.045) {
   let s = 17;
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const map = canvasTexture(512, 512, (g) => paint(g, rnd));
+  const map = canvasTexture(texSize, texSize, (g) => {
+    if (texSize !== 512) g.scale(texSize / 512, texSize / 512);
+    paint(g, rnd);
+  });
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.anisotropy = anisotropy;
+  // All 5 road materials share ONE compiled WebGLProgram ('atmo_road')!
   return enhanceAtmosphere(new THREE.MeshStandardMaterial({
     map, bumpMap: map, bumpScale, roughness, metalness: 0.04,
     envMap: campusEnvMap(), envMapIntensity: roughness < 0.75 ? 0.55 : 0.32,
     vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-  }), roughness < 0.75 ? 0.14 : 0.08, `rd_${roughness}`);
+  }), roughness < 0.75 ? 0.14 : 0.08, 'road');
 }
 
 /** Draws something at a random place, repeated over the edges so that the tile has no seam. */
@@ -270,12 +295,9 @@ function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; water: TH
   // Earthy textured material for the 3D sunken pond banks & bed
   let s = 31;
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const bankTex = canvasTexture(256, 256, (g) => {
-    g.fillStyle = '#dcd8cf'; g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1600; i++) {
-      g.fillStyle = rnd() < 0.5 ? '#8e847448' : '#ffffff38';
-      g.fillRect(rnd() * 256, rnd() * 256, 2 + rnd() * 3, 2 + rnd() * 2);
-    }
+  const bankTex = canvasTexture(128, 128, (g) => {
+    g.fillStyle = '#dcd8cf'; g.fillRect(0, 0, 128, 128);
+    addSpeckle(g, rnd, 34, 0.45);
   });
   bankTex.wrapS = bankTex.wrapT = THREE.RepeatWrapping;
   bankTex.anisotropy = aniso;
@@ -405,7 +427,7 @@ function roadTypeOf(r: GameMap['roads'][number]): RoadType {
 }
 
 /** Ground, fields, 3D sunken ponds and textured roads. */
-export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
+export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: number, texSize: 256 | 512 = 256) {
   const { minX, maxX, minZ, maxZ } = map.bounds, m = 500, aniso = Math.min(8, maxAnisotropy);
   const [grass, dirt, tiles, bank, shoulder, contact] = Array.from({ length: 6 }, () => new Layer());
   const roadLayers: Record<RoadType, RoadLayer> = {
@@ -465,44 +487,43 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
 
   const grassMap = pattern(5, 0.75, (g, rnd) => {
     g.fillStyle = '#d6d6d0'; g.fillRect(0, 0, 512, 512);
-    blotches(g, rnd, 34, 60, '#a9b09a55', '#ffffff50');
-    for (const [c, n] of [['#9fae8a', 1700], ['#ffffe8', 1500], ['#7f9169', 900]] as const) {
-      g.strokeStyle = c; g.lineWidth = 1.6; g.globalAlpha = 0.55;
+    blotches(g, rnd, 30, 60, '#a9b09a55', '#ffffff50');
+    for (const [c, n] of [['#9fae8a', 600], ['#ffffe8', 550], ['#7f9169', 350]] as const) {
+      g.strokeStyle = c; g.lineWidth = 2.0; g.globalAlpha = 0.55;
       scatter(g, rnd, n, () => { g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(3, -6, 1, -13); g.stroke(); }, 16);
     }
-  }, aniso);
+    g.globalAlpha = 1;
+    addSpeckle(g, rnd, 22, 0.35);
+  }, aniso, texSize);
   const dirtMap = pattern(6, 0.6, (g, rnd) => {
     g.fillStyle = '#dedad2'; g.fillRect(0, 0, 512, 512);
-    blotches(g, rnd, 40, 60, '#b7ab9850', '#ffffff48');
-    scatter(g, rnd, 1500, (a) => { g.fillStyle = a < 0.5 ? '#a99f8d80' : '#ffffff80'; g.fillRect(0, 0, 2.5, 2); }, 6);
-  }, aniso);
+    blotches(g, rnd, 34, 60, '#b7ab9850', '#ffffff48');
+    addSpeckle(g, rnd, 34, 0.4);
+  }, aniso, texSize);
   const tileMap = pattern(2.4, 0.15, (g, rnd) => {
     for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
       const k = 222 + Math.floor(rnd() * 30), s = 512 / 6;
       g.fillStyle = '#a7a298'; g.fillRect(i * s, j * s, s, s);
       g.fillStyle = `rgb(${k},${k},${k})`; g.fillRect(i * s + 2, j * s + 2, s - 4, s - 4);
     }
-  }, aniso);
+  }, aniso, texSize);
 
   // 1. Bitumen / Asphalt highway texture: dark weathered blacktop, wheel tracks, cracks & faded white dashed centerline
   const asphaltMat = roadMaterial((g, rnd) => {
     g.fillStyle = '#5c6064'; g.fillRect(0, 0, 512, 512);
-    // Dusty lighter shoulder edges
     for (const [x0, x1] of [[0, 44], [512, 468]] as const) {
       const f = g.createLinearGradient(x0, 0, x1, 0); f.addColorStop(0, '#968f8088'); f.addColorStop(1, '#968f8000');
       g.fillStyle = f; g.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), 512);
     }
-    // Darker dual wheel tracks
     for (const x of [142, 370]) { g.fillStyle = '#3a3d4033'; g.fillRect(x - 42, 0, 84, 512); }
-    blotches(g, rnd, 28, 56, '#43474b44', '#7e818433');
-    scatter(g, rnd, 6500, (a) => { g.fillStyle = a < 0.55 ? '#3e414470' : '#8a8e9166'; g.fillRect(0, 0, 2.2, 2); }, 6);
+    blotches(g, rnd, 24, 56, '#43474b44', '#7e818433');
+    addSpeckle(g, rnd, 38, 0.45);
     g.strokeStyle = '#32353877'; g.lineWidth = 1.4;
     scatter(g, rnd, 8, (a, b) => { g.beginPath(); g.moveTo(-30, 0); g.lineTo(-8, 9 * a); g.lineTo(10, -7 * b); g.lineTo(30, 5); g.stroke(); }, 50);
-    // Faded white dashed centerline (u = 0.5)
     g.fillStyle = '#e6e4dccc';
     g.fillRect(250, 32, 12, 168);
     g.fillRect(250, 288, 12, 168);
-  }, aniso, 0.68, 0.045);
+  }, aniso, texSize, 0.68, 0.045);
 
   // 1b. Campus Pitch / Bitumen road texture: dark charcoal-grey paved pitch without highway dashes
   const pitchMat = roadMaterial((g, rnd) => {
@@ -512,37 +533,34 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
       g.fillStyle = f; g.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), 512);
     }
     for (const x of [150, 362]) { g.fillStyle = '#36393d33'; g.fillRect(x - 38, 0, 76, 512); }
-    blotches(g, rnd, 28, 54, '#3a3e4244', '#72767b36');
-    scatter(g, rnd, 6500, (a) => { g.fillStyle = a < 0.55 ? '#35383c72' : '#7e828666'; g.fillRect(0, 0, 2.2, 2); }, 6);
+    blotches(g, rnd, 24, 54, '#3a3e4244', '#72767b36');
+    addSpeckle(g, rnd, 38, 0.45);
     g.strokeStyle = '#2c2f3366'; g.lineWidth = 1.3;
     scatter(g, rnd, 7, (a, b) => { g.beginPath(); g.moveTo(-28, 0); g.lineTo(-8, 8 * a); g.lineTo(10, -7 * b); g.lineTo(28, 5); g.stroke(); }, 50);
-  }, aniso, 0.70, 0.045);
+  }, aniso, texSize, 0.70, 0.045);
 
   // 2. Poured Concrete (CC/RCC) campus & Pirtola Bazar road texture: light warm grey slabs with transverse expansion joints
   const concreteMat = roadMaterial((g, rnd) => {
     g.fillStyle = '#c5c1b6'; g.fillRect(0, 0, 512, 512);
-    // Dusty edge wear
     for (const [x0, x1] of [[0, 36], [512, 476]] as const) {
       const f = g.createLinearGradient(x0, 0, x1, 0); f.addColorStop(0, '#9e958466'); f.addColorStop(1, '#9e958400');
       g.fillStyle = f; g.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), 512);
     }
-    blotches(g, rnd, 32, 65, '#9d988c40', '#ebe8df44');
-    scatter(g, rnd, 5000, (a) => { g.fillStyle = a < 0.52 ? '#8b867b58' : '#f5f2e966'; g.fillRect(0, 0, 2.2, 2); }, 6);
-    // Transverse concrete slab expansion joint + subtle longitudinal center seam
+    blotches(g, rnd, 26, 65, '#9d988c40', '#ebe8df44');
+    addSpeckle(g, rnd, 32, 0.4);
     g.strokeStyle = '#736f6588'; g.lineWidth = 3.5;
     g.beginPath(); g.moveTo(0, 4); g.lineTo(512, 4); g.stroke();
     g.strokeStyle = '#85807544'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(256, 0); g.lineTo(256, 512); g.stroke();
-    // Hairline concrete cracks
     g.strokeStyle = '#77736a55'; g.lineWidth = 1.2;
     scatter(g, rnd, 7, (a, b) => { g.beginPath(); g.moveTo(-28, 0); g.lineTo(-9, 8 * a); g.lineTo(8, -8 * b); g.lineTo(28, 5); g.stroke(); }, 50);
-  }, aniso, 0.84, 0.038);
+  }, aniso, texSize, 0.84, 0.038);
 
   // 3. Herringbone Red Brick Soling (HBB) texture: Keramat Ali Hall Road, Taltola Road, Paris Road
   const brickMat = roadMaterial((g, rnd) => {
-    g.fillStyle = '#c3b293'; g.fillRect(0, 0, 512, 512); // sandy mortar base
+    g.fillStyle = '#c3b293'; g.fillRect(0, 0, 512, 512);
     const tones = ['#a4553d', '#984c36', '#b16349', '#8c4532', '#ab5c42', '#9b543e'];
-    const cell = 32; // herringbone unit (each brick is 2x1 cells)
+    const cell = 32;
     for (let gy = -2; gy < 18; gy++) {
       for (let gx = -2; gx < 18; gx++) {
         const horiz = ((gx + gy) & 1) === 0;
@@ -554,18 +572,17 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
         g.fillStyle = '#ffffff18'; g.fillRect(x + 1.5, y + 1.5, w, 3);
       }
     }
-    // Dusty sand drifting over bricks
-    blotches(g, rnd, 24, 58, '#8a745744', '#dfd2b555');
-    scatter(g, rnd, 3200, (a) => { g.fillStyle = a < 0.5 ? '#6e3a2844' : '#e6d8b955'; g.fillRect(0, 0, 2.5, 2); }, 6);
-  }, aniso, 0.80, 0.065);
+    blotches(g, rnd, 20, 58, '#8a745744', '#dfd2b555');
+    addSpeckle(g, rnd, 28, 0.32);
+  }, aniso, texSize, 0.80, 0.065);
 
   // 4. Compacted Earth / Gravel path texture
   const earthMat = roadMaterial((g, rnd) => {
     g.fillStyle = '#baa37d'; g.fillRect(0, 0, 512, 512);
     for (const x of [160, 352]) { g.fillStyle = '#99825c35'; g.fillRect(x - 34, 0, 68, 512); }
-    blotches(g, rnd, 36, 60, '#967d5948', '#d9c8a448');
-    scatter(g, rnd, 4000, (a) => { g.fillStyle = a < 0.55 ? '#7c684866' : '#e8dec570'; g.fillRect(0, 0, 3, 2.2); }, 8);
-  }, aniso, 0.92, 0.05);
+    blotches(g, rnd, 28, 60, '#967d5948', '#d9c8a448');
+    addSpeckle(g, rnd, 34, 0.4);
+  }, aniso, texSize, 0.92, 0.05);
 
   const flat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const { basin, water } = buildPonds(map, aniso);
