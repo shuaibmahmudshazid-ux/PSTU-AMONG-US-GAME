@@ -1,6 +1,6 @@
 # AI handoff: PSTU IMPOSTER
 
-Read this first if you are an AI (or a person) taking over this project. It describes the state on **28 December 2026** (latest commit `28d223c`, working tree clean).
+Read this first if you are an AI (or a person) taking over this project. It describes the state on **28 December 2026** (after commit `28d223c`).
 Where this file and the code disagree, trust the code and correct this file.
 
 ## 1. What it is
@@ -162,6 +162,7 @@ Phases: `lobby -> countdown (5 s) -> playing -> talk (20 s) -> vote -> result (7
 9. **No real people or official copies.** The first page imitates a student ID card, with the PSTU logo and `PSTU IMPOSTER` header, but as a game card: no real student's data and no official signature.
 10. Avoid the element id `google`: it hides `window.google` and once broke the login script.
 11. Code style: short comments that say why, few abstractions, no new package without a good reason.
+12. Things that glow (`emissive`) must be in the scene before `separateGlow(scene)` runs in `main.ts`, or call it for them. On the owner's phone the orange of the task signs covered the bridge and lamp posts, because they shared one shader program.
 
 ## 9. Changing the campus
 
@@ -214,7 +215,8 @@ Recent commits:
 
 Not checked yet:
 - A complete game with 8 real people; voice between real phones on mobile data; noise removal with a real phone microphone.
-- Real-phone testing and FPS profiling after the `28d223c` post-fx/quality refactor.
+- The colours of the published page on the owner's phone. The dev build over Wi-Fi looked right there on 28 December (bridge, leaves, water) after `separateGlow()` and the computer's lighting. The leaves had been too dark before; which change cured them is not known.
+- Real-phone colours and FPS, after the `28d223c` post-fx/quality refactor and after phones got the computer's lighting.
 - Multi-device test of `tour` mode (two real phones exploring together with voice + chat + map teleport).
 
 Known gaps:
@@ -222,9 +224,8 @@ Known gaps:
 - Auditorium, Gymnasium and several other buildings have a general campus look, because no clear photo was found.
 - Some halls were renamed in 2025; Zia Hall-1/2 and the new 10-story Sher-e-Bangla Hall (`e8`) are updated, while other hall names may still reflect OSM.
 - The new academic building is missing in OpenStreetMap.
-- The button for the view from above changes to Latin-letter text after use (`toggleTop()` in `client/src/input.ts`: `'Niche namo'`, `'Upor theke'`); it should use `tr()`.
-- Large client bundle warning (~1.18 MB chunk) from Vite build; consider code-splitting later if load time matters.
-- Because `28d223c` is committed locally, verify whether `origin/main` is in sync before making assumptions about Vercel/Render deployment (remember a push affecting `server/` or `shared/` restarts Render).
+- The game code is about 385 kB; three.js (621 kB) and Colyseus (175 kB) are files of their own (`client/vite.config.ts`), so browsers keep them when the game is updated. The first visit still downloads all of it.
+- Phones use the computer's bloom, 5 night lamps and shadow size, because fewer or weaker ones changed the colours. Only detail is lower there (trees, grass, snow, resolution, reflections). If phones are too slow, lower the detail first, not the light.
 
 ## 13. Before you finish
 

@@ -182,6 +182,8 @@ export class CollisionWorld {
         }
       }
     }
+    // Rounded like the stored position before the check: rounding afterwards could put it a hair inside a wall.
+    nx = Math.fround(nx); nz = Math.fround(nz);
     if (this.isFree(nx, nz, y)) return [nx, nz];
     if (this.isFree(nx, z, y)) return [nx, z];
     if (this.isFree(x, nz, y)) return [x, nz];
@@ -194,7 +196,7 @@ export class CollisionWorld {
       const n = Math.max(1, Math.ceil(r * 4));
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2;
-        const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        const px = Math.fround(x + Math.cos(a) * r), pz = Math.fround(z + Math.sin(a) * r);
         if (this.isFree(px, pz)) return [px, pz];
       }
     }

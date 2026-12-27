@@ -12,7 +12,6 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 export class PostFx {
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
-  private touch: boolean;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -20,7 +19,6 @@ export class PostFx {
     camera: THREE.PerspectiveCamera,
     touch: boolean,
   ) {
-    this.touch = touch;
     // Half-float render target preserves HDR values (> 1.0) so bloom triggers cleanly on lights & night windows.
     const rt = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
@@ -28,24 +26,24 @@ export class PostFx {
     });
     this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), touch ? 0.24 : 0.36, 0.45, 1.38);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.36, 0.45, 1.38);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
   }
 
-  /** Adjusts bloom for lush outward glow at night/sunset while keeping bright daytime marble crisp. */
+  /** Adjusts bloom for lush outward glow at night/sunset while keeping bright daytime marble crisp. The same on phones: it changes the colours. */
   setMode(mode: 'day' | 'sunset' | 'night') {
     if (mode === 'night') {
       this.bloom.threshold = 0.72;
-      this.bloom.strength = this.touch ? 0.48 : 0.68;
+      this.bloom.strength = 0.68;
       this.bloom.radius = 0.72;
     } else if (mode === 'sunset') {
       this.bloom.threshold = 0.96;
-      this.bloom.strength = this.touch ? 0.32 : 0.46;
+      this.bloom.strength = 0.46;
       this.bloom.radius = 0.56;
     } else {
       this.bloom.threshold = 1.38;
-      this.bloom.strength = this.touch ? 0.24 : 0.36;
+      this.bloom.strength = 0.36;
       this.bloom.radius = 0.45;
     }
   }

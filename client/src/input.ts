@@ -1,3 +1,5 @@
+import { tr } from './lang.ts';
+
 const STICK_RADIUS = 50;
 
 /** Keyboard + mouse on PC; left-thumb joystick + right-thumb swipe on phones. */
@@ -83,7 +85,10 @@ export class Input {
     this.topView = !this.topView;
     this.topButton.classList.toggle('on', this.topView);
     document.body.classList.toggle('top-view', this.topView);
-    this.topButton.textContent = this.topView ? 'Niche namo' : 'Upor theke';
+    // Both texts go into the page's own language data, so changing the language later keeps the right one.
+    const [bn, en] = this.topView ? ['নিচে নামো', 'Go down'] : ['ওপর থেকে', 'From above'];
+    Object.assign(this.topButton.dataset, { bn, en });
+    this.topButton.textContent = tr(bn, en);
   }
 
   /** World-space direction (length 0..1), relative to the camera. */

@@ -8,5 +8,12 @@ if (process.env.VERCEL && process.env.VITE_LOGIN === 'off') throw new Error('VIT
 
 export default defineConfig({
   server: { port: 5173, strictPort: true, fs: { allow: ['..'] } },
-  build: { chunkSizeWarningLimit: 900 },
+  build: {
+    chunkSizeWarningLimit: 900,
+    // Libraries change rarely: in files of their own they stay in the browser's cache when the game is updated.
+    rolldownOptions: { output: { codeSplitting: { groups: [
+      { name: 'three', test: /node_modules[\\/]three[\\/]/ },
+      { name: 'colyseus', test: /node_modules[\\/]@colyseus[\\/]/ },
+    ] } } },
+  },
 });

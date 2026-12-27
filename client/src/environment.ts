@@ -273,8 +273,8 @@ export class Environment {
     scene.add(this.lampVisuals);
 
     // 5 pooled lightweight PointLights softly enhance 3D vertical surfaces near the 5 closest lamps (no flashlight effect!)
-    const poolCount = touch ? 3 : 5;
-    for (let i = 0; i < poolCount; i++) {
+    // As many on phones: with fewer, walls and roads there were darker than on a computer.
+    for (let i = 0; i < 5; i++) {
       const pl = new THREE.PointLight(0xffd898, 0, 22, 1.5);
       pl.visible = false;
       this.lampPool.push(pl);

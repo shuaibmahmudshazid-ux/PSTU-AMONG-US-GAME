@@ -4,6 +4,21 @@ import { SUN } from './sky.ts';
 /** Shared night/sunset indoor window glow strength (0 = day, 0.38 = sunset, 1.0 = night). */
 export const windowGlow = { value: 0 };
 
+/**
+ * Gives every glowing material a shader program that no other colour of glow uses. Some phones keep the glow of the
+ * last material drawn with a program: the orange of the task signs then covered the bridge, the lamp posts and walls.
+ */
+export function separateGlow(root: THREE.Object3D) {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) {
+      if (!m.emissive?.getHex() || Object.hasOwn(m, 'customProgramCacheKey')) continue;
+      const key = `glow${m.emissive.getHexString()}*${m.emissiveIntensity}${m.onBeforeCompile}`;
+      m.customProgramCacheKey = () => key;
+    }
+  });
+}
+
 /** Deterministic PRNG so procedural PBR maps look identical on every load. */
 function makeRnd(seed: number) {
   let s = seed;

@@ -27,6 +27,7 @@ import { num, onLang, placeName, tr } from './lang.ts';
 import { Wardrobe } from './wardrobe.ts';
 import { WaterReflection } from './water-reflection.ts';
 import { PostFx } from './postfx.ts';
+import { separateGlow } from './pbr.ts';
 import { Environment, type TimeMode, type WeatherMode } from './environment.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -145,7 +146,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 sun.castShadow = true;
-sun.shadow.mapSize.setScalar(touch ? 1024 : 2048);
+sun.shadow.mapSize.setScalar(2048); // size and reach are the same on phones, or the ground is lit differently there
 sun.shadow.radius = 4.0;
 sun.shadow.blurSamples = touch ? 8 : 16;
 const shadowAt = { x: Infinity, z: Infinity, top: false };
@@ -153,7 +154,7 @@ function updateShadow(x: number, z: number, top: boolean) {
   if (top !== shadowAt.top) scene.traverse((o) => { if (o instanceof THREE.LineSegments) o.visible = !top; }); // wires hide the roads from above
   if (top === shadowAt.top && (top || Math.hypot(x - shadowAt.x, z - shadowAt.z) < 12)) return;
   Object.assign(shadowAt, { x, z, top });
-  const c = sun.shadow.camera, reach = top ? 560 : touch ? 60 : 95, { minX, maxX, minZ, maxZ } = map.bounds;
+  const c = sun.shadow.camera, reach = top ? 560 : 95, { minX, maxX, minZ, maxZ } = map.bounds;
   if (top) { x = (minX + maxX) / 2; z = (minZ + maxZ) / 2; } else { // look mostly at what is in front of the camera's usual reach
     const texel = (reach * 2) / sun.shadow.mapSize.x; x = Math.round(x / texel) * texel; z = Math.round(z / texel) * texel;
   }
@@ -164,6 +165,8 @@ function updateShadow(x: number, z: number, top: boolean) {
   sun.shadow.bias = top ? -0.002 : -0.0006; sun.shadow.normalBias = top ? 0.4 : 0.09;
   renderer.shadowMap.needsUpdate = true;
 }
+
+separateGlow(scene); // everything that glows is in the scene by now, and nothing has been drawn yet
 
 let boom = input.distance, eyeY = 1.7;
 function updateTopCamera() {
