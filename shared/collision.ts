@@ -1,0 +1,222 @@
+// Pure 2D collision with no rendering code, so the game server can run the same file.
+import { buildingHeight, type GameMap, type Pt } from './map.ts';
+import { mainGateObstacles } from './main-gate.ts';
+import { minarObstacles } from './shahid-minar.ts';
+import { roadsideObstacles } from './roadside.ts';
+import { campusObstacles } from './campus-props.ts';
+import { libraryObstacles } from './library.ts';
+import { bridgeObstacles, deckHeight } from './bridge.ts';
+import { inRect, type Rect, tableObstacles } from './zones.ts';
+import { taskObstacles } from './tasks.ts';
+import { plantTrees, TRUNK, type Tree } from './trees.ts';
+
+export const PLAYER_RADIUS = 0.45;
+const CELL = 16;
+const MAX_STEP = 0.3;
+const ROAD_MARGIN = 3;
+const STEP = 0.01; // rounding room when standing on something
+const cellOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+
+export function pointInRing(x: number, z: number, ring: Pt[]): boolean {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i], [xj, zj] = ring[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+export function distToSegment(x: number, z: number, a: Pt, b: Pt): number {
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const len = dx * dx + dz * dz;
+  const t = len ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / len)) : 0;
+  return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+}
+
+/** height: what the camera cannot see through (0 = ignore). top: players can jump onto it at this height. */
+export interface Obstacle { ring: Pt[]; height: number; top?: number }
+interface Wall { a: Pt; b: Pt; height: number; top: number }
+
+export class CollisionWorld {
+  private grid = new Map<string, Wall[]>();
+  private solids = new Map<string, { ring: Pt[]; holes: Pt[][]; top: number }[]>();
+  private trunks = new Map<string, { at: Pt; r: number }[]>();
+  readonly trees: Tree[];
+  private roadParts = new Map<string, { a: Pt; b: Pt; half: number }[]>();
+
+  private map: GameMap;
+  private obstacles: Obstacle[];
+  private fence: Rect | null = null;
+
+  constructor(map: GameMap) {
+    this.map = map;
+    this.obstacles = [...mainGateObstacles(map), ...minarObstacles(map), ...roadsideObstacles(), ...campusObstacles(), ...libraryObstacles(), ...taskObstacles(), ...tableObstacles(), ...bridgeObstacles(),
+      ...map.houses.map((h) => ({ ring: h.ring, height: h.h + 0.6 }))];
+    for (const { ring, height, top = Infinity } of this.obstacles) {
+      ring.forEach((a, i) => this.addWall({ a, b: ring[(i + 1) % ring.length], height, top }));
+      this.index(this.solids, ring, 1, { ring, holes: [], top });
+    }
+    for (const b of map.buildings) this.index(this.solids, b.outer, 0, { ring: b.outer, holes: b.holes, top: Infinity });
+    for (const r of map.roads) r.points.slice(1).forEach((b, i) =>
+      this.index(this.roadParts, [r.points[i], b], r.width / 2 + ROAD_MARGIN, { a: r.points[i], b, half: r.width / 2 }));
+    for (const b of map.buildings) {
+      const height = buildingHeight(b);
+      for (const ring of [b.outer, ...b.holes]) {
+        ring.forEach((a, i) => this.addWall({ a, b: ring[(i + 1) % ring.length], height, top: Infinity }));
+      }
+    }
+    this.trees = plantTrees(map, this);
+    for (const { at, kind, scale } of this.trees) this.index(this.trunks, [at], 1, { at, r: TRUNK[kind] * scale + PLAYER_RADIUS });
+  }
+
+  /** The same world, but nobody gets out of `rect`. Shares everything, so it costs nothing. */
+  fenced(rect: Rect): CollisionWorld {
+    const w = Object.create(this) as CollisionWorld;
+    w.fence = rect;
+    return w;
+  }
+
+  // One-meter margin: walls are found from a neighbouring cell too.
+  private addWall(w: Wall) { this.index(this.grid, [w.a, w.b], 1, w); }
+
+  /** Files an item under every grid cell its bounding box touches. */
+  private index<T>(grid: Map<string, T[]>, pts: Pt[], margin: number, item: T) {
+    const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+    for (let i = Math.floor((Math.min(...xs) - margin) / CELL); i <= Math.floor((Math.max(...xs) + margin) / CELL); i++) {
+      for (let j = Math.floor((Math.min(...zs) - margin) / CELL); j <= Math.floor((Math.max(...zs) + margin) / CELL); j++) {
+        const key = `${i},${j}`;
+        const cell = grid.get(key);
+        if (cell) cell.push(item); else grid.set(key, [item]);
+      }
+    }
+  }
+
+  private wallsAt(x: number, z: number): Wall[] {
+    return this.grid.get(cellOf(x, z)) ?? [];
+  }
+
+  /** margin: at most ROAD_MARGIN meters. */
+  onRoad(x: number, z: number, margin = 0): boolean {
+    return (this.roadParts.get(cellOf(x, z)) ?? []).some((r) => distToSegment(x, z, r.a, r.b) <= r.half + margin);
+  }
+
+  /** Water blocks the player, except where a road or bridge crosses it. */
+  inWater(x: number, z: number): boolean {
+    return this.map.water.some((w) => pointInRing(x, z, w.ring)) && !this.onRoad(x, z) && deckHeight(x, z) < 0;
+  }
+
+  insideBuilding(x: number, z: number, y = 0): boolean {
+    return (this.solids.get(cellOf(x, z)) ?? []).some((s) => y < s.top - STEP && pointInRing(x, z, s.ring) && !s.holes.some((h) => pointInRing(x, z, h)));
+  }
+
+  /** Height of the ground, or of the low thing that someone at height y stands on or above. */
+  floorAt(x: number, z: number, y: number): number {
+    let floor = Math.max(0, deckHeight(x, z));
+    for (const { ring, top } of this.solids.get(cellOf(x, z)) ?? []) {
+      if (top > floor && y >= top - STEP && (pointInRing(x, z, ring)
+        || ring.some((a, i) => distToSegment(x, z, a, ring[(i + 1) % ring.length]) < PLAYER_RADIUS - 0.001))) floor = top;
+    }
+    return floor;
+  }
+
+  /** Direction off the edge, for someone standing mostly beside a low thing instead of on it. */
+  offEdge(x: number, z: number, y: number): Pt | null {
+    let best = Infinity, out: Pt | null = null;
+    for (const { ring, top } of this.solids.get(cellOf(x, z)) ?? []) {
+      if (Math.abs(y - top) > STEP) continue;
+      if (pointInRing(x, z, ring)) return null;
+      ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length], ex = b[0] - a[0], ez = b[1] - a[1];
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1)));
+        const px = x - a[0] - ex * t, pz = z - a[1] - ez * t, d = Math.hypot(px, pz);
+        if (d < best) { best = d; out = d > 0.12 ? [px / d, pz / d] : null; }
+      });
+    }
+    return out;
+  }
+
+  private nearWall(x: number, z: number, y: number): boolean {
+    const r = PLAYER_RADIUS - 0.001;
+    return this.wallsAt(x, z).some((w) => y < w.top - STEP && distToSegment(x, z, w.a, w.b) < r)
+      || (this.trunks.get(cellOf(x, z)) ?? []).some((t) => Math.hypot(x - t.at[0], z - t.at[1]) < t.r - 0.001);
+  }
+
+  /** y = height of the feet. */
+  isFree(x: number, z: number, y = 0): boolean {
+    const { minX, maxX, minZ, maxZ } = this.map.bounds;
+    return x > minX + 1 && x < maxX - 1 && z > minZ + 1 && z < maxZ - 1
+      && (!this.fence || inRect(x, z, this.fence, PLAYER_RADIUS - 0.001)) && !this.nearWall(x, z, y) && !this.insideBuilding(x, z, y) && !this.inWater(x, z);
+  }
+
+  /** Moves a player by (dx, dz), sliding along walls and shores. */
+  move(x: number, z: number, dx: number, dz: number, y = 0): Pt {
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / MAX_STEP));
+    for (let i = 0; i < steps; i++) [x, z] = this.step(x, z, dx / steps, dz / steps, y);
+    return [x, z];
+  }
+
+  private step(x: number, z: number, dx: number, dz: number, y: number): Pt {
+    let nx = x + dx, nz = z + dz;
+    for (let pass = 0; pass < 3; pass++) {
+      if (this.fence) {
+        const [x0, z0, x1, z1] = this.fence;
+        nx = Math.max(x0 + PLAYER_RADIUS, Math.min(x1 - PLAYER_RADIUS, nx)); nz = Math.max(z0 + PLAYER_RADIUS, Math.min(z1 - PLAYER_RADIUS, nz));
+      }
+      for (const { at, r } of this.trunks.get(cellOf(nx, nz)) ?? []) {
+        const px = nx - at[0], pz = nz - at[1], d = Math.hypot(px, pz);
+        if (d < r && d > 1e-6) { nx += (px / d) * (r - d); nz += (pz / d) * (r - d); }
+      }
+      for (const { a, b, top } of this.wallsAt(nx, nz)) {
+        if (y >= top - STEP) continue; // jumped over the edge
+        const ex = b[0] - a[0], ez = b[1] - a[1];
+        const len = ex * ex + ez * ez;
+        if (!len) continue;
+        const t = Math.max(0, Math.min(1, ((nx - a[0]) * ex + (nz - a[1]) * ez) / len));
+        const px = nx - a[0] - ex * t, pz = nz - a[1] - ez * t;
+        const d = Math.hypot(px, pz);
+        if (d < PLAYER_RADIUS && d > 1e-6) {
+          nx += (px / d) * (PLAYER_RADIUS - d);
+          nz += (pz / d) * (PLAYER_RADIUS - d);
+        }
+      }
+    }
+    if (this.isFree(nx, nz, y)) return [nx, nz];
+    if (this.isFree(nx, z, y)) return [nx, z];
+    if (this.isFree(x, nz, y)) return [x, nz];
+    return [x, z];
+  }
+
+  /** Closest free spot, searching outwards in rings. */
+  nearestFree(x: number, z: number): Pt {
+    for (let r = 0; r < 120; r += 1) {
+      const n = Math.max(1, Math.ceil(r * 4));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        if (this.isFree(px, pz)) return [px, pz];
+      }
+    }
+    return [x, z];
+  }
+
+  /** Fraction (0..1) of a 3D segment that is clear of building walls. Used by the camera. */
+  clearFraction(from: [number, number, number], to: [number, number, number]): number {
+    const dx = to[0] - from[0], dz = to[2] - from[2];
+    const seen = new Set<Wall>();
+    const steps = Math.ceil(Math.hypot(dx, dz) / 2) + 1;
+    for (let i = 0; i <= steps; i++) {
+      for (const w of this.wallsAt(from[0] + (dx * i) / steps, from[2] + (dz * i) / steps)) seen.add(w);
+    }
+    let best = 1;
+    for (const { a, b, height } of seen) {
+      const ex = b[0] - a[0], ez = b[1] - a[1];
+      const den = dx * ez - dz * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const ax = a[0] - from[0], az = a[1] - from[2];
+      const t = (ax * ez - az * ex) / den;
+      const u = (ax * dz - az * dx) / den;
+      if (t > 0 && t < best && u >= 0 && u <= 1 && from[1] + (to[1] - from[1]) * t < height) best = t;
+    }
+    return best;
+  }
+}

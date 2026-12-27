@@ -1,0 +1,220 @@
+import './style.css';
+import * as THREE from 'three';
+import { map } from '../../shared/map.ts';
+import { CollisionWorld, distToSegment, pointInRing } from '../../shared/collision.ts';
+import { buildScene } from './world.ts';
+import { PlayerModel } from './player.ts';
+import { Input } from './input.ts';
+import { MapView } from './minimap.ts';
+import { Trees } from './trees.ts';
+import { Labels } from './labels.ts';
+import { Grass } from './grass.ts';
+import { clock, createSky, SUN } from './sky.ts';
+import { COLORS } from '../../shared/game.ts';
+import { Net } from './net.ts';
+import { Others } from './others.ts';
+import { Lobby } from './lobby.ts';
+import { Match } from './match.ts';
+import { Voice } from './voice.ts';
+import { VoiceUi } from './voice-ui.ts';
+import { ZONES } from '../../shared/zones.ts';
+import { ZoneFence } from './zone-fence.ts';
+import { createMeetingTable } from './meeting-table.ts';
+import { Tasks } from './tasks.ts';
+import { num, onLang, placeName, tr } from './lang.ts';
+import { Wardrobe } from './wardrobe.ts';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const canvas = $<HTMLCanvasElement>('game');
+const touch = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 700);
+const world = new CollisionWorld(map);
+const scene = buildScene(map, renderer.capabilities.getMaxAnisotropy());
+const fog = scene.fog;
+const sky = createSky();
+scene.add(sky, ...ZONES.map((z) => createMeetingTable(z.table)));
+const fence = new ZoneFence(scene);
+const trees = new Trees(scene, world.trees, touch ? 40 : 75); // less detail on phones
+const grass = new Grass(scene, map, world, touch ? 1100 : 4200);
+let model = new PlayerModel(COLORS[0]);
+model.root.rotation.y = Math.PI; // face the campus
+scene.add(model.root);
+
+const gate = map.points.find((p) => p.name === 'Main Gate')?.at ?? [0, 0];
+const [sx, sz] = world.nearestFree(gate[0], gate[1] + 9);
+const player = { x: sx, y: 0, z: sz, speed: 0, heading: Math.PI };
+
+const input = new Input(canvas, $('stick'), $('run'), $('jump'), $('top'));
+const view = new MapView(map, $<HTMLCanvasElement>('minimap'), $<HTMLCanvasElement>('bigcanvas'), $('bigmap'));
+const labels = new Labels(map, $('labels'), ZONES.map((z) => ({ name: ['ইমার্জেন্সি বাটন', 'Emergency button'] as [string, string], at: z.table, y: 1.9 })));
+input.onMap = () => view.toggle();
+view.onTeleport = (x, z) => { if (!net.room) net.put(world.nearestFree(x, z)); }; // only when alone
+
+const net = new Net(world);
+net.put([sx, sz]);
+const others = new Others(scene, $('tags'), world);
+const wardrobe = new Wardrobe(net, () => net.onChange());
+const lobby = new Lobby(net, wardrobe, () => net.put([sx, sz]));
+const match = new Match(net, scene, world, () => { if (view.open) view.toggle(); });
+const tasks = new Tasks(scene, net, lobby);
+const voice = new Voice(net, world), voiceUi = new VoiceUi(voice, net, others);
+let worn = '', ghost = false;
+net.onChange = () => {
+  const mine = net.players.get(net.id), color = mine?.color ?? 0, look = mine?.look ?? wardrobe.look;
+  if (worn !== `${color},${look}`) { // wear the chosen clothes
+    const { position, rotation } = model.root, next = new PlayerModel(COLORS[color], look);
+    next.root.position.copy(position); next.root.rotation.copy(rotation);
+    scene.remove(model.root); model.dispose();
+    scene.add((model = next).root);
+    worn = `${color},${look}`; ghost = false;
+  }
+  if (ghost !== !net.alive) model.ghost(ghost = !net.alive);
+  // From above everyone could be watched, so only ghosts may look down during a game.
+  const noTop = net.inGame && net.alive;
+  $('top').hidden = noTop; input.canTop = !noTop;
+  if (noTop && input.topView) input.toggleTop();
+  if (net.room) others.receive(net.players, net.id, net.role?.mates); else others.clear();
+  $('bigmap-text').textContent = net.room ? tr('ক্যাম্পাসের ম্যাপ', 'Map of the campus') : tr('যেখানে যেতে চাও, ম্যাপে ক্লিক করো', 'Click where you want to go');
+  lobby.draw();
+  match.receive();
+};
+net.onSnap = (heading) => {
+  player.heading = heading; model.root.rotation.y = heading;
+  input.yaw = heading + Math.PI; // look the same way
+};
+
+onLang(() => net.onChange());
+net.onChange(); // the saved character
+
+function resize() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2));
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = innerWidth < innerHeight ? 72 : 60;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// Nothing that casts a shadow moves (the player has a round one), so the shadow map is only redrawn
+// when the player has walked some way from the spot it was made for.
+const sun = scene.getObjectByName('sun') as THREE.DirectionalLight;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+sun.castShadow = true;
+sun.shadow.mapSize.setScalar(touch ? 1024 : 2048);
+sun.shadow.radius = 2.5;
+const shadowAt = { x: Infinity, z: Infinity, top: false };
+function updateShadow(x: number, z: number, top: boolean) {
+  if (top !== shadowAt.top) scene.traverse((o) => { if (o instanceof THREE.LineSegments) o.visible = !top; }); // wires hide the roads from above
+  if (top === shadowAt.top && (top || Math.hypot(x - shadowAt.x, z - shadowAt.z) < 12)) return;
+  Object.assign(shadowAt, { x, z, top });
+  const c = sun.shadow.camera, reach = top ? 560 : touch ? 60 : 95, { minX, maxX, minZ, maxZ } = map.bounds;
+  if (top) { x = (minX + maxX) / 2; z = (minZ + maxZ) / 2; } else { // look mostly at what is in front of the camera's usual reach
+    const texel = (reach * 2) / sun.shadow.mapSize.x; x = Math.round(x / texel) * texel; z = Math.round(z / texel) * texel;
+  }
+  sun.target.position.set(x, 0, z);
+  sun.position.set(x, 0, z).addScaledVector(SUN, reach * 1.6);
+  Object.assign(c, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 3.4 });
+  c.updateProjectionMatrix();
+  sun.shadow.bias = top ? -0.002 : -0.0006; sun.shadow.normalBias = top ? 0.4 : 0.09;
+  renderer.shadowMap.needsUpdate = true;
+}
+
+let boom = input.distance, eyeY = 1.7;
+function updateTopCamera() {
+  const { minX, maxX, minZ, maxZ } = map.bounds, t = input.topZoom;
+  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const full = Math.max((maxZ - minZ) / 2 / half, (maxX - minX) / 2 / half / camera.aspect);
+  // Whole campus when zoomed out, the player when zoomed in.
+  camera.position.set(THREE.MathUtils.lerp(player.x, (minX + maxX) / 2, t), full * t, THREE.MathUtils.lerp(player.z, (minZ + maxZ) / 2, t));
+  camera.rotation.set(-Math.PI / 2, 0, 0);
+  model.root.visible = true;
+}
+
+function updateCamera(dt: number) {
+  scene.fog = input.topView ? null : fog;
+  camera.far = input.topView ? 2500 : 700;
+  camera.near = input.topView ? 5 : 0.2;
+  camera.updateProjectionMatrix();
+  model.root.scale.setScalar(input.topView ? 1 + 5 * input.topZoom : 1);
+  if (input.topView) { updateTopCamera(); return; }
+  const { yaw, pitch } = input, distance = Math.min(input.distance, net.inGame && net.alive ? 10 : 40); // no spying from high up during a game
+  eyeY = THREE.MathUtils.damp(eyeY, 1.7 + player.y, 10, dt); // follows a jump softly
+  const eye: [number, number, number] = [player.x, eyeY, player.z];
+  const dir = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+  const want: [number, number, number] = [eye[0] + dir[0] * distance, eye[1] + dir[1] * distance, eye[2] + dir[2] * distance];
+  const clear = world.clearFraction(eye, want);
+  const target = clear < 1 ? Math.max(0.5, clear * distance - 0.4) : distance;
+  boom = target < boom ? target : THREE.MathUtils.damp(boom, target, 6, dt); // in at once, out slowly
+  camera.position.set(eye[0] + dir[0] * boom, Math.max(0.4, eye[1] + dir[1] * boom), eye[2] + dir[2] * boom);
+  camera.lookAt(eye[0], eye[1], eye[2]);
+  model.root.visible = boom > 1.1;
+}
+
+function updateInfo() {
+  let best = 40, near = null as (typeof map.buildings)[number] | null;
+  for (const b of map.buildings) {
+    b.outer.forEach((a, i) => {
+      const d = distToSegment(player.x, player.z, a, b.outer[(i + 1) % b.outer.length]);
+      if (d < best) { best = d; near = b; }
+    });
+  }
+  const b = near as (typeof map.buildings)[number] | null;
+  const area = map.areas.find((a) => a.name && pointInRing(player.x, player.z, a.ring));
+  const road = map.roads.find((r) => r.name && r.points.some((p, i) => i > 0 && distToSegment(player.x, player.z, r.points[i - 1], p) < r.width));
+  $('near').textContent = placeName(area?.name ?? road?.name ?? '') || tr('পবিপ্রবি ক্যাম্পাস', 'PSTU Campus');
+  $('detail').textContent = b
+    ? `${tr('কাছের ভবন', 'Nearest building')}: ${placeName(b.name) || tr('নাম নেই', 'no name')}${b.levelsKnown ? ` · ${num(b.levels)} ${tr('তলা', b.levels === 1 ? 'floor' : 'floors')}` : ''}${import.meta.env.DEV ? ` · ${b.id}` : ''}`
+    : tr('কাছে কোনো ভবন নেই', 'No building nearby');
+}
+
+let last = performance.now(), slow = 0, frames = 0;
+renderer.setAnimationLoop((now) => {
+  const real = (now - last) / 1000;
+  const dt = Math.min(real, 0.1);
+  last = now;
+
+  input.enabled = lobby.walking && !view.open && !tasks.busy;
+  const [dx, dz] = input.direction(), [x, y, z] = net.move(dt, input);
+  const actual = dt ? Math.hypot(x - player.x, z - player.z) / dt : 0;
+  player.speed = THREE.MathUtils.damp(player.speed, actual, 15, dt);
+  if (dx || dz) player.heading = Math.atan2(dx, dz);
+  player.x = x; player.y = y; player.z = z;
+
+  model.root.position.set(x, y, z);
+  model.update(dt, player.speed, player.heading, y - world.floorAt(x, z, y));
+  updateCamera(dt);
+  camera.updateMatrixWorld();
+  others.update(dt, camera, x, z, input.topView ? model.root.scale.x : 1, input.topView, !net.alive);
+  match.update(dt);
+  tasks.update(dt);
+  voice.update(input.topView ? 0 : input.yaw); voiceUi.update();
+  view.marks = tasks.todo; view.zone = net.inGame ? net.zone ?? null : null;
+  fence.update(view.zone?.rect ?? null, x, z, input.topView);
+  clock.value += dt;
+  sky.position.copy(camera.position); sky.visible = !input.topView;
+  trees.update(x, z, input.topView);
+  grass.update(x, z, input.topView);
+  updateShadow(x, z, input.topView);
+  labels.update(camera, x, z, input.topView);
+  wardrobe.update(renderer);
+  if (!view.open) view.update(x, z, model.root.rotation.y);
+  renderer.render(scene, camera);
+
+  frames++; slow += real;
+  if (slow > 0.5) {
+    const { calls, triangles } = renderer.info.render;
+    $('stats').textContent = `${Math.round(frames / slow)} FPS · ${calls} draw · ${Math.round(triangles / 1000)}k tri ·`;
+    frames = 0; slow = 0;
+    updateInfo();
+  }
+});
+
+// Browsers stop drawing in a tab that is not in view; the voices must go on.
+setInterval(() => { if (performance.now() - last > 250) voice.update(input.yaw); }, 300);
+
+if (import.meta.env.DEV || import.meta.env.VITE_TEST) Object.assign(window, { game: { player, input, world, renderer, camera, map, trees, net, others, lobby, match, tasks, voice } });

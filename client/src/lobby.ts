@@ -1,0 +1,126 @@
+import { cleanCode, cleanName, COLORS, MAX_PLAYERS, MIN_PLAYERS } from '../../shared/game.ts';
+import { CHOICES } from '../../shared/rules.ts';
+import { ZONES } from '../../shared/zones.ts';
+import { lang, num, onLang, say, tr } from './lang.ts';
+import type { Net } from './net.ts';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const css = (c: number) => `#${COLORS[c].toString(16).padStart(6, '0')}`;
+
+/** Start screen, waiting room and the small bar during a game. */
+export class Lobby {
+  solo = false;
+  private shown = '';
+  private busy = true; // a reloaded page first tries to get back into its game
+  private name = $<HTMLInputElement>('name');
+  private code = $<HTMLInputElement>('code');
+
+  constructor(private net: Net, wardrobe: { look: number }, private onSolo: () => void) {
+    this.name.value = localStorage.getItem('pstu-name') ?? '';
+    this.code.value = cleanCode(new URLSearchParams(location.search).get('room') ?? '');
+    this.code.addEventListener('input', () => { this.code.value = cleanCode(this.code.value); });
+    $('create').addEventListener('click', () => this.go((name) => net.create(name, wardrobe.look)));
+    $('join-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (this.code.value.length !== 4) { net.error = tr('৪ অক্ষরের কোড দাও।', 'Enter the 4 letter code.'); this.draw(); this.code.focus(); return; }
+      this.go((name) => net.join(this.code.value, name, wardrobe.look));
+    });
+    $('solo').addEventListener('click', () => { this.solo = true; this.onSolo(); this.draw(); });
+    $('leave').addEventListener('click', () => { if (this.solo) { this.solo = false; this.draw(); } else net.leave(); });
+    $('start').addEventListener('click', () => net.send('start'));
+    $('stop').addEventListener('click', () => net.send('stop'));
+    $('copy').addEventListener('click', async () => {
+      const link = `${location.origin}${location.pathname}?room=${net.room?.roomId}`;
+      let text = tr('লিংক কপি হয়েছে', 'Link copied');
+      try { await navigator.clipboard.writeText(link); } catch { text = link; } // copying needs https or localhost
+      $('copy').textContent = text;
+      setTimeout(() => { $('copy').textContent = tr('লিংক কপি করো', 'Copy link'); }, 4000);
+    });
+    // Settings: the host chooses, everybody sees.
+    const pick = $<HTMLSelectElement>('set-zone'), vote = $<HTMLSelectElement>('set-vote'), kill = $<HTMLSelectElement>('set-kill');
+    const seconds = (n: number) => new Option(num(tr(`${n} সেকেন্ড`, `${n} seconds`)), String(n));
+    const fill = () => {
+      pick.replaceChildren(new Option(tr('র‍্যান্ডম', 'Random'), ''), ...ZONES.map((z) => new Option(say(z.name), z.id)));
+      vote.replaceChildren(...CHOICES.vote.map(seconds)); kill.replaceChildren(...CHOICES.kill.map(seconds));
+    };
+    fill(); onLang(() => { net.error = ''; fill(); this.draw(); });
+    for (const s of [pick, vote, kill]) s.addEventListener('change', () => {
+      net.send('set', { zone: pick.value, vote: Number(vote.value), kill: Number(kill.value) });
+      s.blur(); // the keys walk again
+    });
+    COLORS.forEach((_, c) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.style.background = css(c); b.setAttribute('aria-label', num(tr(`রং ${c + 1}`, `Colour ${c + 1}`)));
+      b.addEventListener('click', () => net.send('color', c));
+      $('colors').append(b);
+    });
+    this.draw();
+    net.rejoin().then(() => { this.busy = false; this.draw(); });
+  }
+
+  private async go(enter: (name: string) => Promise<boolean>) {
+    const name = cleanName(this.name.value);
+    if (!name) { this.net.error = tr('আগে তোমার নাম লেখো।', 'Write your name first.'); this.draw(); this.name.focus(); return; }
+    localStorage.setItem('pstu-name', name);
+    this.busy = true; this.draw();
+    await enter(name);
+    this.busy = false; this.draw();
+  }
+
+  /** True while the player may walk around. */
+  get walking() { return this.solo || (!!this.net.room && !this.net.lost && !this.net.still); }
+
+  draw() {
+    const { net } = this, s = net.state, inRoom = !!net.room && !!s?.players, phase = inRoom ? s!.phase : '';
+    const now = JSON.stringify([lang, phase, this.solo, this.busy, net.lost, net.error, net.id, s?.host, s?.countdown, s?.zone, s?.pick, s?.voteTime, s?.killTime,
+      [...net.players.values()].map((p) => [p.name, p.color, p.online])]);
+    if (now === this.shown) return; // positions change 20 times a second, this screen does not
+    this.shown = now;
+    $('home').hidden = inRoom || this.solo;
+    $('room').hidden = phase !== 'lobby';
+    $('hud').hidden = !(this.solo || phase === 'playing');
+    $('count').hidden = phase !== 'countdown';
+    $('lost').hidden = !net.lost;
+    $('error').textContent = net.error;
+    $('error').hidden = !net.error;
+    for (const id of ['create', 'join']) $<HTMLButtonElement>(id).disabled = this.busy;
+    $('create').textContent = this.busy ? tr('অপেক্ষা করো…', 'Please wait…') : tr('নতুন রুম খোলো', 'Create a room');
+    $('leave').hidden = !this.solo && !inRoom;
+    $('leave').textContent = this.solo ? tr('প্রথম পাতা', 'Home') : tr('রুম ছাড়ো', 'Leave room');
+    document.body.classList.toggle('in-lobby', phase === 'lobby');
+    document.body.classList.toggle('in-game', phase === 'playing');
+    if (this.solo) { $('hud-text').textContent = tr('একা ঘুরছ', 'Exploring alone'); $('stop').hidden = true; }
+    if (!inRoom) return;
+
+    const all = [...s!.players.entries()], online = all.filter(([, p]) => p.online).length, missing = MIN_PLAYERS - online;
+    $('count-number').textContent = num(s!.countdown);
+    $('count-zone').textContent = say(net.zone?.name);
+    $('hud-text').textContent = `${say(net.zone?.name)} · ${num(online)} ${tr('জন', 'players')}`;
+    $('stop').hidden = !net.isHost;
+    if (phase !== 'lobby') return;
+    $('room-code').textContent = net.room!.roomId;
+    $('room-count').textContent = num(tr(`${online} জন আছে · কমপক্ষে ${MIN_PLAYERS}, সর্বোচ্চ ${MAX_PLAYERS}`, `${online} here · at least ${MIN_PLAYERS}, at most ${MAX_PLAYERS}`));
+    $('room-bar').style.width = `${Math.min(1, online / MIN_PLAYERS) * 100}%`;
+    $('room-list').replaceChildren(...all.map(([id, p]) => {
+      const li = document.createElement('li'), dot = document.createElement('i'), text = document.createElement('span');
+      dot.style.background = css(p.color);
+      text.textContent = p.name + (id === net.id ? tr(' (তুমি)', ' (you)') : '') + (id === s!.host ? tr(' · হোস্ট', ' · host') : '') + (p.online ? '' : tr(' · অফলাইন', ' · offline'));
+      li.classList.toggle('offline', !p.online);
+      li.append(dot, text);
+      return li;
+    }));
+    for (const [id, value] of [['set-zone', s!.pick], ['set-vote', s!.voteTime], ['set-kill', s!.killTime]] as const) {
+      const e = $<HTMLSelectElement>(id);
+      e.value = String(value); e.disabled = !net.isHost;
+    }
+    $('set-title').textContent = net.isHost ? tr('খেলার সেটিংস', 'Game settings') : tr('খেলার সেটিংস (হোস্ট বাছবে)', 'Game settings (the host chooses)');
+    const used = new Set(all.map(([, p]) => p.color)), mine = s!.players.get(net.id)?.color;
+    [...$('colors').children].forEach((b, c) => {
+      (b as HTMLButtonElement).disabled = used.has(c) && c !== mine;
+      b.classList.toggle('mine', c === mine);
+    });
+    const start = $<HTMLButtonElement>('start');
+    start.disabled = missing > 0 || !net.isHost;
+    start.textContent = missing > 0 ? num(tr(`আরও ${missing} জন লাগবে`, `${missing} more needed`)) : net.isHost ? tr('খেলা শুরু করো', 'Start the game') : tr('হোস্ট শুরু করবে', 'Waiting for the host');
+  }
+}

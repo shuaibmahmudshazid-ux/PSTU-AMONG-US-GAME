@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>PSTU Among Us</title>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="labels"></div>
+  <div id="tags"></div>
+  <div id="info"><strong id="near"></strong><span id="detail"></span></div>
+  <canvas id="minimap" title="বড় ম্যাপ (M)" data-en-title="Large map (M)"></canvas>
+  <div id="help" class="desktop" data-en="WASD: walk · Shift: run · Space: jump · Mouse: camera · M: map · T: from above · E: task · R: report · F: meeting · V: mic">WASD: হাঁটা · Shift: দৌড় · Space: লাফ · Mouse: ক্যামেরা · M: ম্যাপ · T: ওপর থেকে · E: টাস্ক · R: রিপোর্ট · F: মিটিং · V: মাইক</div>
+  <div id="tasks" hidden><b id="tasks-title"></b><div id="tasks-meter"><i id="tasks-bar"></i></div><small id="tasks-note" hidden data-en="Fake tasks. Go there and pretend to do them.">নকল টাস্ক। এগুলোর কাছে গিয়ে করার ভান করো।</small><ul id="tasks-list"></ul></div>
+  <button id="top" type="button" data-en="From above">ওপর থেকে</button>
+  <div id="stick"><i></i></div>
+  <button id="run" type="button" data-en="Run">দৌড়</button>
+  <button id="jump" type="button" data-en="Jump">লাফ</button>
+  <div id="bigmap" hidden>
+    <div id="bigmap-bar"><span id="bigmap-text"></span><button id="close" type="button" data-en="Close">বন্ধ</button></div>
+    <canvas id="bigcanvas"></canvas>
+  </div>
+  <div id="hud" hidden><b id="role" hidden></b><span id="hud-text"></span><button id="stop" type="button" hidden data-en="End the game">খেলা শেষ করো</button></div>
+  <div id="actions">
+    <button id="use" type="button" hidden><span data-en="Task">টাস্ক</span><small class="desktop">E</small></button>
+    <button id="report" type="button" hidden><span data-en="Report">রিপোর্ট</span><small class="desktop">R</small></button>
+    <button id="call" type="button" hidden><span></span><small class="desktop">F</small></button>
+    <button id="kill" type="button" hidden><span></span><small class="desktop">Q</small></button>
+  </div>
+  <div id="reveal" hidden role="status"><strong id="reveal-title"></strong><p id="reveal-text"></p></div>
+  <div id="count" hidden aria-live="assertive"><div><small data-en="This game is played at">এবারের জোন</small><strong id="count-zone"></strong><span id="count-number"></span></div></div>
+  <div id="lost" hidden role="status" data-en="No connection. Trying again…">সংযোগ নেই। আবার চেষ্টা করছি…</div>
+  <section id="home" class="panel">
+    <div class="row"><h1>PSTU Among Us</h1><div class="lang" role="group" aria-label="ভাষা / Language"></div></div>
+    <p data-en="Play with your friends on the PSTU campus. Every game needs at least 8 players.">বন্ধুদের নিয়ে পবিপ্রবি ক্যাম্পাসে খেলো। প্রতি খেলায় কমপক্ষে ৮ জন লাগবে।</p>
+    <label for="name" data-en="Your name">তোমার নাম</label>
+    <input id="name" maxlength="16" autocomplete="nickname" placeholder="যেমন: রাফি" data-en-placeholder="For example: Rafi">
+    <div class="looks-here"><div id="looks"><small data-en="Your character">তোমার চরিত্র</small><div id="looks-boys" class="looks" role="group" aria-label="ছেলে" data-en-aria-label="Boys"></div><div id="looks-girls" class="looks" role="group" aria-label="মেয়ে" data-en-aria-label="Girls"></div></div></div>
+    <button id="create" type="button"></button>
+    <form id="join-form">
+      <label for="code" data-en="Or enter with a room code">অথবা রুম কোড দিয়ে ঢোকো</label>
+      <div class="row"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"><button id="join" type="submit" data-en="Enter">ঢোকো</button></div>
+    </form>
+    <p id="error" role="alert" hidden></p>
+    <button id="solo" type="button" class="quiet" data-en="Explore the map alone">একা ম্যাপ ঘুরে দেখো</button>
+  </section>
+  <section id="room" class="panel side" hidden>
+    <div class="row"><div><small data-en="Room code">রুম কোড</small><strong id="room-code"></strong></div><button id="copy" type="button" class="quiet" data-en="Copy link">লিংক কপি করো</button></div>
+    <div id="room-meter"><i id="room-bar"></i></div>
+    <small id="room-count"></small>
+    <ul id="room-list"></ul>
+    <div class="looks-here"></div>
+    <small data-en="Your colour">তোমার রং</small>
+    <div id="colors"></div>
+    <small id="set-title"></small>
+    <div id="settings">
+      <label for="set-zone" data-en="Zone">জোন</label><select id="set-zone"></select>
+      <label for="set-vote" data-en="Voting time">ভোটের সময়</label><select id="set-vote"></select>
+      <label for="set-kill" data-en="Kill wait">খুনের অপেক্ষা</label><select id="set-kill"></select>
+    </div>
+    <button id="start" type="button"></button>
+  </section>
+  <section id="task-panel" class="panel" hidden role="dialog" aria-labelledby="task-title">
+    <div class="row"><div><h2 id="task-title"></h2><small id="task-place"></small></div><button id="task-close" type="button" class="quiet" data-en="Close">বন্ধ</button></div>
+    <p id="task-hint" aria-live="polite"></p>
+    <div id="task-body"></div>
+  </section>
+  <section id="meeting" class="panel" hidden>
+    <div id="meeting-head"><div><h2 id="meeting-title"></h2><p id="meeting-text" aria-live="polite"></p></div></div>
+    <div id="meeting-body">
+      <div id="ballot">
+        <div id="voters"></div>
+        <div id="vote-bar" class="row"><button id="skip" type="button" class="quiet" data-en="Skip">স্কিপ</button><button id="confirm" type="button"></button></div>
+        <button id="again" type="button" hidden data-en="Back to the lobby">লবিতে ফিরে যাও</button>
+        <small id="wait-host" hidden data-en="The host will take everyone to the lobby.">হোস্ট সবাইকে লবিতে নেবে।</small>
+      </div>
+      <div id="chat">
+        <div id="chat-log" aria-live="polite"></div>
+        <form id="chat-form"><div class="row"><input id="chat-text" maxlength="120" autocomplete="off" aria-label="চ্যাট" data-en-aria-label="Chat"><button type="submit" data-en="Send">পাঠাও</button></div></form>
+      </div>
+    </div>
+  </section>
+  <div id="voice-home"><div id="voice" hidden>
+    <i id="voice-line" title="ভয়েস সংযোগ" data-en-title="Voice connection"></i>
+    <button id="voice-mic" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15Z"/><path class="line" d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V22"/><path class="slash" d="M4 3l16 18"/></svg><span id="voice-mic-text"></span><small class="desktop">V</small></button>
+    <button id="voice-deaf" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9Z"/><path class="line" d="M16 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="slash" d="M4 3l16 18"/></svg></button>
+    <button id="voice-more" type="button" aria-label="সেটিংস" title="সেটিংস" data-en-aria-label="Settings" data-en-title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle class="line" cx="16" cy="7" r="2.5"/><circle class="line" cx="8" cy="17" r="2.5"/></svg></button>
+    <span id="voice-note" role="status" hidden></span>
+  </div></div>
+  <div id="talkers" hidden></div>
+  <section id="voice-panel" class="panel" hidden role="dialog" aria-labelledby="voice-title">
+    <div class="row"><h2 id="voice-title" data-en="Voice chat">ভয়েস চ্যাট</h2><div class="lang" role="group" aria-label="ভাষা / Language"></div><button id="voice-close" type="button" class="quiet" data-en="Close">বন্ধ</button></div>
+    <p id="voice-status" aria-live="polite"></p>
+    <button id="voice-on" type="button"></button>
+    <div id="voice-meter" title="তোমার মাইকের আওয়াজ" data-en-title="Loudness of your mic"><i id="voice-level"></i></div>
+    <div class="row" id="voice-modes"><button id="voice-open" type="button" class="quiet" data-en="Open mic">খোলা মাইক</button><button id="voice-push" type="button" class="quiet" data-en="Push to talk">চেপে কথা বলা</button></div>
+    <label for="voice-device" data-en="Mic">মাইক</label><select id="voice-device"></select>
+    <label for="voice-volume" data-en="Volume of the others">অন্যদের আওয়াজ</label><input id="voice-volume" type="range" min="0" max="150" step="5">
+    <ul id="voice-list"></ul>
+    <small data-en="During a game you only hear players near you. Use headphones if there is an echo.">খেলার সময় শুধু কাছের খেলোয়াড়দের শোনা যায়। প্রতিধ্বনি হলে হেডফোন ব্যবহার করো।</small>
+  </section>
+  <button id="leave" type="button" class="quiet" hidden></button>
+  <footer><span id="stats"></span> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

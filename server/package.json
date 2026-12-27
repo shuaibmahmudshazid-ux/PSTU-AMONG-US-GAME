@@ -1,0 +1,27 @@
+{
+  "name": "pstu-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --import ./json-hook.mjs src/index.ts",
+    "start": "node --import ./json-hook.mjs src/index.ts",
+    "check": "tsc --noEmit",
+    "test": "node --import ./json-hook.mjs test/bots.ts",
+    "test:physics": "node --import ./json-hook.mjs test/physics.ts",
+    "test:roles": "node --import ./json-hook.mjs test/roles.ts",
+    "test:tasks": "node --import ./json-hook.mjs test/tasks.ts",
+    "test:voice": "node --import ./json-hook.mjs test/voice.ts",
+    "test:voice:browser": "node --import ./json-hook.mjs test/voice-browser.ts",
+    "fake": "node --import ./json-hook.mjs test/fill-room.ts"
+  },
+  "dependencies": {
+    "@colyseus/core": "^0.18.30",
+    "@colyseus/schema": "^5.0.53",
+    "@colyseus/ws-transport": "^0.18.5"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "^0.18.10",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
