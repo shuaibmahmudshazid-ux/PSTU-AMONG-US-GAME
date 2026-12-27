@@ -1,6 +1,6 @@
 # AI handoff: PSTU IMPOSTER
 
-Read this first if you are an AI (or a person) taking over this project. It describes the state on 27 December 2026.
+Read this first if you are an AI (or a person) taking over this project. It describes the state on **28 December 2026** (latest commit `28d223c`, working tree clean).
 Where this file and the code disagree, trust the code and correct this file.
 
 ## 1. What it is
@@ -90,33 +90,41 @@ Open one or two browsers at a time: four at once made the graphics card drop the
 ## 6. Files
 
 ### `shared/`: both sides must agree
-- `game.ts` player limits (8 and 15), colours, characters, phases. `rules.ts` times, ranges, winning, vote counting
-- `physics.ts` one movement step (30 per second, walk 4.5 m/s, run 9 m/s). `collision.ts` walls, water, trees, camera sight
-- `zones.ts` the 5 play areas. `tasks.ts` 40 tasks, 8 in each zone. `voice.ts` voice distance and rules
-- `map.ts` and `pstu-map.json` the campus (**generated, never edit the JSON by hand**)
-- `firebase.ts` public Firebase values
-- `main-gate.ts`, `first-gate.ts`, `shahid-minar.ts`, `library.ts`, `bridge.ts`, `pirtola-bridge.ts`, `roadside.ts`, `campus-props.ts`, `trees.ts` places of special objects
+- `shared/`
+  - `game.ts` player limits (8 and 15), colours, characters, phases (including `'tour'`)
+  - `rules.ts` times, ranges, winning, vote counting
+  - `physics.ts` one movement step (30 per second, walk 4.5 m/s, run 9 m/s). `collision.ts` walls, water, trees, camera sight
+  - `zones.ts` the 5 play areas. `tasks.ts` 40 tasks, 8 in each zone. `voice.ts` voice distance and rules (`tour: TOGETHER`)
+  - `map.ts` and `pstu-map.json` the campus (**generated, never edit the JSON by hand**)
+  - `firebase.ts` public Firebase values
+  - `main-gate.ts`, `first-gate.ts`, `shahid-minar.ts`, `library.ts`, `bridge.ts`, `pirtola-bridge.ts`, `roadside.ts`, `campus-props.ts`, `trees.ts` places of special objects
 
 ### `server/src/`
-- `index.ts` start. `campus-room.ts` the whole game: roles, kills, tasks, meetings, votes, moving players
+- `index.ts` start. `campus-room.ts` the whole game: lobby, **`tour` (explore together)**, roles, kills, tasks, meetings, votes, moving players, tour chat & teleport
 - `login.ts` checks Firebase tokens. `voice.ts` decides who hears whom and passes WebRTC offers on
 
 ### `client/src/`
-- `main.ts` start, camera, frame loop, connects everything. `net.ts` the room, prediction, waking the sleeping server
-- `lobby.ts` first page, waiting room, back button. `login.ts` Google button. `wardrobe.ts` characters and the ID card photo
+- `main.ts` start, camera, frame loop, connects everything (including `PostFx`, `WaterReflection`, `Environment`, tour peers & teleport)
+- `net.ts` the room, `createTour()`, prediction, waking the sleeping server
+- `lobby.ts` first page (split into **Game (8–15)** and **Explore Campus**), waiting room, tour bar/chat, back button. `login.ts` Google button. `wardrobe.ts` characters and the ID card photo
 - `match.ts` roles, kill, report, meeting, result. `tasks.ts` task boxes and list. `task-games.ts` the six small games
 - `voice.ts` WebRTC. `voice-ui.ts` its buttons. `clean-voice.ts` noise removal. `sound.ts` all effects and music. `sound-ui.ts` settings, full screen, when to play what
-- `input.ts` keyboard, mouse, touch, auto run. `lang.ts` Bangla and English. `places.ts` Bangla place names. `labels.ts`, `minimap.ts`
-- `world.ts` buildings and scene. `facades.ts` the look of each building. `ground.ts`, `sky.ts`, `trees.ts`, `grass.ts`, `campus.ts`, `buses.ts`, `sher-e-bangla.ts`, `roadside.ts`, `bazaar.ts`, `bridge.ts`, `pirtola-bridge.ts`, `main-gate.ts`, `first-gate.ts`, `shahid-minar.ts` the rest of the scenery
+- `input.ts` keyboard, mouse, touch, auto run. `lang.ts` Bangla and English. `places.ts` Bangla place names. `labels.ts`, `minimap.ts` (caches big map base layer; draws live friend dots/names in `tour` mode)
+- `pbr.ts` procedural FBM noise, normal/roughness/AO maps, foliage SSS, Fresnel rim helpers. `postfx.ts` `EffectComposer`, emissive bloom & ACES filmic tone mapping (dynamic day/night thresholds). `water-reflection.ts` real-time planar reflection target for campus water. `environment.ts` Day / Sunset / Night + Clear / Rain / Snowfall weather, always-on streetlamp bulbs/glows & night room windows
+- `world.ts` buildings and scene. `facades.ts` the look of each building (incl. rebuilt TSC south-east corner & night windows). `ground.ts` road surfaces (campus bitumen `pitch`, Paris Road `brick`, Pirtola Bridge to Hall Road `concrete`) + shader. `sky.ts`, `trees.ts` (lightweight alpha-tested leaf-card foliage), `grass.ts`, `campus.ts` (incl. rebuilt Obodan Chinho), `buses.ts` (detailed PSTU buses + rusty old buses), `sher-e-bangla.ts`, `roadside.ts` (Bushes/hedges + 7-panel graffiti wall), `bazaar.ts`, `bridge.ts`, `pirtola-bridge.ts`, `main-gate.ts`, `first-gate.ts`, `shahid-minar.ts` (blocking green cone trees removed)
+- **Newer landmark modules:** `admin-building.ts` (detailed Admin Building), `transport-section.ts` (east-side Bus Shed, 2-story Transportation Building, 2 rusty buses, octagonal planter), `health-centre.ts` (brick porch, 2-story white upper wing, circular solar table + steel benches)
 - `player.ts`, `characters.ts`, `others.ts` own and other bodies. `zone-fence.ts` edge of the play area. `meeting-table.ts` red button
+
+*(Note: `client/src/quality.ts` was removed in commit `28d223c`, and the old leftover `client/src/avenue-landmarks.ts` was deleted earlier.)*
 
 ### Other
 - `tools/` map building (section 9). `client/promo/` makes a promo film; not part of the game
 - `DEPLOY.md` hosting guide and `VOICE-CHAT.md` voice guide, both in Banglish. `render.yaml`, `vercel.json` hosting settings
 - `photos/` reference photos, only on the owner's computer; just `SOURCES.md` is in git
 
-## 7. The game
+## 7. The game & Explore Together (`tour`) mode
 
+### Online Impostor game
 Phases: `lobby -> countdown (5 s) -> playing -> talk (20 s) -> vote -> result (7 s) -> playing ... -> ended -> lobby`
 
 - 2 impostors; 3 from 13 players on. Each crew member gets 5 tasks in the zone. Impostors get fake ones.
@@ -126,7 +134,17 @@ Phases: `lobby -> countdown (5 s) -> playing -> talk (20 s) -> vote -> result (7
 - One emergency meeting per player per game, at the red button, not in the first 15 s of a round.
 - A tie or a majority of skips throws out nobody. The dead are ghosts: they walk, finish tasks and talk among themselves.
 - A lost player has 30 s to come back. Nobody new can join a running game.
-- "Explore alone" needs no login and no server.
+
+### Campus exploring (non-game)
+- **"Explore alone"** (`solo`) needs no login and no server. Click anywhere on the big map to teleport.
+- **"Explore together"** (`phase: 'tour'`) is a separate multiplayer free-roam mode (does **not** break the 8-player game rule — no impostor game can start from it):
+  - Created via `net.createTour()` (`client.create('campus', { name, look, mode: 'tour' })`), joined via the same 4-letter room code.
+  - **Requires the Colyseus server (`2567`) to be running locally** (otherwise the UI shows `"সার্ভারের সাথে যোগাযোগ করা যাচ্ছে না।"`).
+  - **Full campus access:** no zone fence in `tour` mode (`CampusRoom.inGame` and `Net.fit()` both exclude `'tour'`).
+  - **Click-to-teleport** on the big map sends `'teleport'` `[x, z]` to the server, which moves the player to `world.nearestFree(x, z)`.
+  - **Live friend positions:** all online players in the tour room appear on both the minimap (edge-clamped if outside view) and the full big map with their colour dot and name. Hidden in normal impostor games.
+  - **Text & voice chat:** live text chat (`#tour-chat`) broadcast in `tour` mode; voice uses `VOICE_RULES.tour = TOGETHER`.
+  - Color and character look can still be changed in `tour` mode; `stop` is ignored and hidden.
 
 ## 8. Rules of the design: do not break these
 
@@ -181,18 +199,32 @@ Check after a push that the live page has the new code. Details are in `DEPLOY.m
 
 ## 12. State and open points
 
-Working: map, movement, rooms, roles, tasks, meetings, voting, voice with noise removal, sound and music, login, phone layout,
-full screen, back button, auto run, ID card first page, photographed sky.
+Working:
+- Core game: map, movement, rooms, roles, tasks, meetings, voting, voice with noise removal, sound and music, login, phone layout, full screen, back button, auto run, ID card first page (split into Game & Explore Campus sections).
+- **Explore Together (`tour`) mode:** full campus access, click-to-teleport, live peer positions on minimap & big map, text chat & voice chat.
+- **Visual & graphics upgrade:** procedural PBR (`pbr.ts`), normal/roughness/AO maps, soft directional shadows, foliage SSS, real-time planar water reflection (`water-reflection.ts`), water caustics, Fresnel rim light, volumetric fog, emissive bloom & ACES filmic tone mapping (`postfx.ts`).
+- **Environment & time/weather (`environment.ts`):** Day / Sunset / Night + Clear / Rain / Snowfall selectors in settings (`#sound-panel`), balanced night brightness with dark horizon beyond optical limit, always-on streetlamp bulbs/glows, and lit building room windows at night.
+- **Rebuilt PSTU landmarks & flora:** leaf-card trees & bushes, Obodan Chinho, Admin Building, Transport Section (east-side Bus Shed, Transportation Building, 2 rusty old buses, octagonal planter; dark MPV removed), Health Care Centre (brick porch, white upper wing, circular solar table + benches), TSC south-east corner, 7-panel graffiti wall, Shahid Minar front trees removed, and road surfaces updated (main campus `pitch`, Paris Road `brick`, Pirtola Bridge to Hall Road `concrete`).
+
+Recent commits:
+- `28d223c` Refactor post-processing effects and remove `client/src/quality.ts` auto-adaptive quality engine.
+- `e5dfc71` Perf/quality engine commit (superseded in part by `28d223c`).
+- `2345564` `tour` mode full map access, server-validated teleport, and live peer positions on minimap/big map.
+- `83256b8` PBR, post-processing, water reflection, environment (time/weather), rebuilt landmarks, and initial `tour` mode.
 
 Not checked yet:
 - A complete game with 8 real people; voice between real phones on mobile data; noise removal with a real phone microphone.
+- Real-phone testing and FPS profiling after the `28d223c` post-fx/quality refactor.
+- Multi-device test of `tour` mode (two real phones exploring together with voice + chat + map teleport).
 
 Known gaps:
 - **No TURN server.** On some mobile networks two players will not hear each other until `VOICE_TURN...` is set on Render.
 - Auditorium, Gymnasium and several other buildings have a general campus look, because no clear photo was found.
 - Some halls were renamed in 2025; Zia Hall-1/2 and the new 10-story Sher-e-Bangla Hall (`e8`) are updated, while other hall names may still reflect OSM.
 - The new academic building is missing in OpenStreetMap.
-- The button for the view from above changes to Latin-letter text after use (`toggleTop()` in `input.ts`: "Niche namo", "Upor theke"); it should use `tr()`.
+- The button for the view from above changes to Latin-letter text after use (`toggleTop()` in `client/src/input.ts`: `'Niche namo'`, `'Upor theke'`); it should use `tr()`.
+- Large client bundle warning (~1.18 MB chunk) from Vite build; consider code-splitting later if load time matters.
+- Because `28d223c` is committed locally, verify whether `origin/main` is in sync before making assumptions about Vercel/Render deployment (remember a push affecting `server/` or `shared/` restarts Render).
 
 ## 13. Before you finish
 
