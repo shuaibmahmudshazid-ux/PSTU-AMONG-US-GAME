@@ -30,6 +30,7 @@ import { Wardrobe } from './wardrobe.ts';
 import { WaterReflection } from './water-reflection.ts';
 import { PostFx } from './postfx.ts';
 import { separateGlow } from './pbr.ts';
+import { splitWide } from './split.ts';
 import { Environment, type TimeMode, type WeatherMode } from './environment.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -40,7 +41,9 @@ async function boot() {
   await nextFrame();
   const canvas = $<HTMLCanvasElement>('game');
   const touch = matchMedia('(pointer: coarse)').matches;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  // No antialias: the scene is drawn into a buffer of postfx.ts, and only a flat picture of it ever comes here.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.info.autoReset = false; // counts all that is drawn for one picture, not only the last pass
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.debug.checkShaderErrors = import.meta.env.DEV; // asking for errors makes the browser wait for each shader
   renderer.toneMappingExposure = 1.04;
@@ -69,6 +72,7 @@ async function boot() {
   const trees = new Trees(scene, world.trees, touch ? 40 : 75); // less detail on phones
   const pondGrass = new PondGrass(scene, map, world, touch ? 45 : 80);
   const turf = new Turf(scene, map, world, touch); camera.layers.enable(1);
+  splitWide(scene); // after the turf, which looks at everything that was built
   let model = new PlayerModel(COLORS[0]);
   model.root.rotation.y = Math.PI; // face the campus
   scene.add(model.root);
@@ -129,7 +133,7 @@ sense.value = String(Math.round(input.sense * 100)); sense.oninput = () => input
 onLang(() => net.onChange());
 net.onChange(); // the saved character
 
-let baseFov = 60;
+let baseFov = 60, resized = true;
 function resize() {
   const w = Math.max(1, Math.round(canvas.clientWidth || visualViewport?.width || innerWidth));
   const h = Math.max(1, Math.round(canvas.clientHeight || visualViewport?.height || innerHeight));
@@ -143,6 +147,7 @@ function resize() {
     ? (camera.aspect > 1.9 ? 56 : 60)
     : THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(0.55 / camera.aspect)), 62, 84);
   camera.updateProjectionMatrix();
+  resized = true;
 }
 addEventListener('resize', resize);
 addEventListener('orientationchange', () => setTimeout(resize, 120));
@@ -227,7 +232,10 @@ env.prepare = () => postFx.compile(renderer, scene, camera);
 await env.prepare(); // all shaders at the same time; otherwise the first picture makes them one by one
 
 let last = performance.now(), slow = 0, frames = 0, warmed = 0;
+if (new URLSearchParams(location.search).has('fps')) $('stats').style.display = 'block'; // phones hide it
 renderer.setAnimationLoop((now) => {
+  // Phones with a screen of 120 Hz or more draw every second time: they stay cool, and so do not slow down later.
+  if (touch && now - last < 10) return;
   const real = (now - last) / 1000;
   const dt = Math.min(real, 0.1);
   last = now;
@@ -268,10 +276,15 @@ renderer.setAnimationLoop((now) => {
   pondGrass.update(x, z);
   updateShadow(x, z);
   labels.update(camera, x, z, net.props);
-  wardrobe.update(renderer);
   view.update(x, z, model.root.rotation.y, input.yaw + Math.PI);
-  waterRefl?.update(renderer, scene, camera);
-  postFx.render();
+  // The open map covers nearly everything: the picture behind it stands still, unless the screen was turned.
+  if (!view.open || resized || warmed < 2) {
+    resized = false;
+    renderer.info.reset();
+    wardrobe.update(renderer);
+    waterRefl?.update(renderer, scene, camera);
+    postFx.render();
+  }
 
   // Reveal the page only after 2 full GPU frames (shaders + shadow map + portrait warmed up) for a smooth fade-in.
   if (warmed < 2 && ++warmed === 2) {

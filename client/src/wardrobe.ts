@@ -5,6 +5,7 @@ import type { Net } from './net.ts';
 import { PlayerModel } from './player.ts';
 
 const KEY = 'pstu-look', W = 104, H = 124;
+const SHIFTS = [[-0.125, -0.375], [0.375, -0.125], [-0.375, 0.125], [0.125, 0.375]];
 
 /** The characters to choose from, drawn by the game itself in the player's colour. */
 export class Wardrobe {
@@ -69,12 +70,18 @@ export class Wardrobe {
     (this.scene.background as THREE.Color).set(back);
     renderer.setScissorTest(true);
     for (const [to, look] of list) {
-      const w = to.width, h = Math.min(to.height, renderer.domElement.height);
+      const w = to.width, h = Math.min(to.height, renderer.domElement.height), g = to.getContext('2d')!;
       renderer.setViewport(0, 0, w / k, h / k); renderer.setScissor(0, 0, w / k, h / k);
       const m = new PlayerModel(color, look); m.shaded(false); m.root.scale.setScalar(1);
       m.root.rotation.y = 0.35; this.scene.add(m.root);
-      renderer.render(this.scene, this.camera);
-      to.getContext('2d')!.drawImage(renderer.domElement, 0, renderer.domElement.height - h, w, h, 0, 0, w, to.height);
+      // The canvas has no antialias: the mean of four pictures, each moved by a part of a pixel, has smooth edges
+      SHIFTS.forEach(([x, y], i) => {
+        this.camera.setViewOffset(w, h, x, y, w, h);
+        renderer.render(this.scene, this.camera);
+        g.globalAlpha = 1 / (i + 1);
+        g.drawImage(renderer.domElement, 0, renderer.domElement.height - h, w, h, 0, 0, w, to.height);
+      });
+      g.globalAlpha = 1;
       this.scene.remove(m.root); m.dispose();
     }
     renderer.setScissorTest(false); renderer.setViewport(0, 0, size.x, size.y);
