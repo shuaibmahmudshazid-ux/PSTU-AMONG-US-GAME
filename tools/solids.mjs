@@ -13,6 +13,7 @@ if (!check) writeFileSync(file, '[]\n'); // measure without the old outlines
 const search = `
   const CELL = 0.1, LOW = 0.35, HIGH = 1.55, BODY = 0.24; // the middle of a player must stay this far from everything between LOW and HIGH
   game.renderer.setAnimationLoop(null);
+  game.tiny.hide(game.camera.position, 0); // far things are not drawn, but they are there
   let scene = game.trees.chunks[0].near; while (scene.parent) scene = scene.parent;
   const { world } = game, cells = new Map(), around = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4) * BODY, Math.sin(i * Math.PI / 4) * BODY]);
   // Not solid: plants, points, wires, the sky, see-through things (the bridges, order -8, are solid) and people

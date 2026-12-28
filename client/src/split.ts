@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const CELL = 120;       // meters; smaller pieces hide more, but each one in view is a draw call
 const WORTH = 2000;     // triangles; below that one draw call for all is cheaper
@@ -51,4 +52,56 @@ function pieces(mesh: THREE.Mesh): THREE.BufferGeometry[] {
     g.setIndex(order); g.computeBoundingSphere();
     return g;
   });
+}
+
+const PLOT = 70; // meters; things closer together than this are drawn at once
+
+/**
+ * Joins small things of one material that stand near each other: a slow processor needs far longer to give an order to
+ * the graphics card than the card needs for a few more triangles. Only for solid things that never move.
+ */
+export function joinNear(scene: THREE.Scene) {
+  const plots = new Map<string, THREE.Mesh[]>(), at = new THREE.Vector3();
+  scene.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || o.matrixAutoUpdate || !o.visible || !o.frustumCulled || o.children.length || o.name || o.renderOrder || Array.isArray(o.material)) return;
+    const m = o.material as THREE.Material, g = o.geometry as THREE.BufferGeometry;
+    if (m.transparent || !m.depthWrite || g.groups.length || Object.keys(g.morphAttributes).length || o.matrixWorld.determinant() <= 0) return;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    if (g.boundingSphere!.radius > PLOT / 2) return;
+    at.copy(g.boundingSphere!.center).applyMatrix4(o.matrixWorld);
+    const shape = Object.entries(g.attributes).map(([n, a]) => `${n}${a.itemSize}${a.array.constructor.name}${a.normalized}`).sort().join();
+    const key = [m.uuid, o.castShadow, o.receiveShadow, o.layers.mask, Math.floor(at.x / PLOT), Math.floor(at.z / PLOT), shape].join('|'), list = plots.get(key);
+    if (list) list.push(o); else plots.set(key, [o]);
+  });
+  for (const list of plots.values()) {
+    if (list.length < 2) continue;
+    const parts = list.map((o) => { const g = o.geometry.clone().applyMatrix4(o.matrixWorld); return g.index ? g.toNonIndexed() : g; }), whole = mergeGeometries(parts);
+    if (!whole) continue;
+    const [first] = list, mesh = new THREE.Mesh(whole, first.material);
+    mesh.castShadow = first.castShadow; mesh.receiveShadow = first.receiveShadow; mesh.layers.mask = first.layers.mask; mesh.matrixAutoUpdate = false;
+    whole.computeBoundingSphere(); scene.add(mesh); mesh.updateMatrixWorld(true);
+    for (const o of list) o.removeFromParent();
+  }
+}
+
+/** Leaves out what is so far away that it would be a dot of a pixel or two. */
+export class Tiny {
+  private things: { mesh: THREE.Mesh; at: THREE.Vector3; radius: number }[] = [];
+
+  constructor(scene: THREE.Scene) {
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || o.matrixAutoUpdate || !o.visible || !o.frustumCulled || o.name || (o.material as THREE.Material).depthWrite === false) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const { center, radius } = o.geometry.boundingSphere!, size = radius * o.matrixWorld.getMaxScaleOnAxis();
+      if (size < 12) this.things.push({ mesh: o, at: center.clone().applyMatrix4(o.matrixWorld), radius: size });
+    });
+  }
+
+  /** `least`: radius divided by distance. 0 shows everything. */
+  hide(from: THREE.Vector3, least: number) {
+    for (const { mesh, at, radius } of this.things) {
+      const seen = radius / Math.max(at.distanceTo(from), 0.01); // not at the same place it came: nothing flickers on the border
+      mesh.visible = seen > (mesh.visible ? least : least * 1.15);
+    }
+  }
 }

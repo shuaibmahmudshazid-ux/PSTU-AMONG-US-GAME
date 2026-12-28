@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { SUN } from './sky.ts';
 
+// A lamp shines a few meters, but three.js works out all lamps for every pixel of the picture, also where nothing of their
+// light arrives. Those are skipped here; the picture is the same. Before any shader is made.
+{
+  const part = 'getPointLightInfo( pointLight, geometryPosition, directLight );', [head, tail] = THREE.ShaderChunk.lights_fragment_begin.split(part);
+  if (tail) THREE.ShaderChunk.lights_fragment_begin = head + part + tail.replace('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,');
+}
+
 /** Shared night/sunset indoor window glow strength (0 = day, 0.38 = sunset, 1.0 = night). */
 export const windowGlow = { value: 0 };
 

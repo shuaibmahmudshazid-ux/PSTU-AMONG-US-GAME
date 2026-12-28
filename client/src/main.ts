@@ -30,7 +30,7 @@ import { Wardrobe } from './wardrobe.ts';
 import { WaterReflection } from './water-reflection.ts';
 import { PostFx } from './postfx.ts';
 import { separateGlow } from './pbr.ts';
-import { splitWide } from './split.ts';
+import { joinNear, splitWide, Tiny } from './split.ts';
 import { Environment, type TimeMode, type WeatherMode } from './environment.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -72,7 +72,9 @@ async function boot() {
   const trees = new Trees(scene, world.trees, touch ? 40 : 75); // less detail on phones
   const pondGrass = new PondGrass(scene, map, world, touch ? 45 : 80);
   const turf = new Turf(scene, map, world, touch); camera.layers.enable(1);
-  splitWide(scene); // after the turf, which looks at everything that was built
+  joinNear(scene); splitWide(scene); // after the turf, which looks at everything that was built
+  const tiny = new Tiny(scene);
+  scene.matrixWorldAutoUpdate = false; // once in every frame, not once for the mirror and once more for the picture
   let model = new PlayerModel(COLORS[0]);
   model.root.rotation.y = Math.PI; // face the campus
   scene.add(model.root);
@@ -282,7 +284,11 @@ renderer.setAnimationLoop((now) => {
     resized = false;
     renderer.info.reset();
     wardrobe.update(renderer);
+    scene.updateMatrixWorld();
+    const all = renderer.shadowMap.needsUpdate; // the shadows are drawn with everything, and kept for a while
+    tiny.hide(camera.position, all ? 0 : 0.012); // the mirror of the ponds is a small picture
     waterRefl?.update(renderer, scene, camera);
+    tiny.hide(camera.position, all ? 0 : 0.0022);
     postFx.render();
   }
 
@@ -308,7 +314,7 @@ renderer.setAnimationLoop((now) => {
 // Browsers stop drawing in a tab that is not in view; the voices must go on.
 setInterval(() => { if (performance.now() - last > 250) voice.update(input.yaw); }, 300);
 
-if (import.meta.env.DEV || import.meta.env.VITE_TEST) Object.assign(window, { game: { input, world, renderer, camera, map, view, player, trees, net, others, lobby, match, tasks, voice, sound, env } });
+if (import.meta.env.DEV || import.meta.env.VITE_TEST) Object.assign(window, { game: { input, world, renderer, camera, map, view, player, trees, net, others, lobby, match, tasks, voice, sound, env, tiny } });
 }
 
 void boot();

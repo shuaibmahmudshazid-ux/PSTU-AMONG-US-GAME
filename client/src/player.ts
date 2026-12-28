@@ -12,7 +12,7 @@ steps.needsUpdate = true;
 /** The shadow of a character: its own shape, pressed flat onto the ground away from the sun. Much cheaper than a shadow map in every frame. */
 const flatShadow = (floor: { value: number }, light: { value: number }) => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ground: floor, light, sun: { value: SUN } },
-  stencilWrite: true, stencilRef: 0, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.IncrementStencilOp,
+  stencilWrite: true, stencilRef: 0, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.IncrementStencilOp, stencilFuncMask: 0x0f, stencilWriteMask: 0x0f, // the upper bits belong to ground.ts
   vertexShader: `uniform float ground; uniform vec3 sun; varying float vFar;
     void main() {
       vec4 p = modelMatrix * vec4(position, 1.0);

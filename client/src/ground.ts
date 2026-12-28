@@ -26,7 +26,7 @@ function foldedFirst(pos: number[], idx: number[]) {
     const up = (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a]) - (pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]);
     (up < 0 ? back : front).push(idx[i], idx[i + 1], idx[i + 2]);
   }
-  return [...back, ...front];
+  return { list: [...back, ...front], folded: back.length };
 }
 
 /** Greens of the grass, for the painted ground and for turf.ts on top of it. */
@@ -84,13 +84,15 @@ class Layer {
     rows.forEach((q, i) => { const r = rows[(i + 1) % n]; this.idx.push(q[0], q[1], r[0], q[1], r[1], r[0]); });
   }
 
-  mesh(material: THREE.Material, order: number): THREE.Mesh {
+  /** `folded`: with the triangles that are folded over, see foldedFirst(). */
+  mesh(material: THREE.Material, order: number, folded = true): THREE.Mesh {
     const g = new THREE.BufferGeometry(), n = this.pos.length / 3;
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 4));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: n * 2 }, (_, i) => this.pos[(i >> 1) * 3 + (i % 2) * 2]), 2));
-    g.setIndex(foldedFirst(this.pos, this.idx));
+    const all = foldedFirst(this.pos, this.idx);
+    g.setIndex(folded ? all.list : all.list.slice(all.folded));
     const m = new THREE.Mesh(g, material);
     m.renderOrder = order; m.receiveShadow = true;
     return m;
@@ -145,11 +147,42 @@ class RoadLayer {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 4));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setIndex(foldedFirst(this.pos, this.idx));
+    g.setIndex(foldedFirst(this.pos, this.idx).list);
     const m = new THREE.Mesh(g, material);
     m.renderOrder = order; m.receiveShadow = true;
     return m;
   }
+}
+
+/**
+ * The layers lie on top of each other: grass, earth, shoulders, roads. Without this the graphics card would work out all of
+ * them for each pixel, most of them only to be painted over, and that was half of its work. First every place gets the number
+ * of the highest layer that covers it fully (in the upper bits of the stencil; the lower ones belong to player.ts), and then
+ * layers below that number skip it. The picture is exactly the same. `meshes`: from the lowest to the highest.
+ */
+function onlyVisible(scene: THREE.Scene, meshes: THREE.Mesh[]) {
+  meshes.forEach((mesh, i) => {
+    const from = mesh.material as THREE.MeshStandardMaterial, ref = (i + 1) << 4;
+    mesh.material = Object.assign(from.clone(), {
+      onBeforeCompile: from.onBeforeCompile, customProgramCacheKey: from.customProgramCacheKey,
+      stencilWrite: true, stencilRef: ref, stencilFunc: THREE.GreaterEqualStencilFunc, stencilFuncMask: 0xf0, stencilWriteMask: 0,
+    });
+    if (!i) return;
+    const { position, color } = mesh.geometry.attributes, index = mesh.geometry.index!, full: number[] = [];
+    for (let k = 0; k < index.count; k += 3) {
+      const corners = [0, 1, 2].map((j) => index.getX(k + j));
+      if (corners.every((c) => color.getW(c) === 1)) full.push(...corners);
+    }
+    if (!full.length) return;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', position); g.setIndex(full);
+    const mark = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+      colorWrite: false, depthWrite: false, transparent: true, fog: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true,
+      stencilWrite: true, stencilRef: ref, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilWriteMask: 0xf0,
+    }));
+    mark.renderOrder = -21 + i * 0.01; // after all solid things, before the lowest layer
+    mark.layers.set(1);                // the mirror of the ponds has no stencil
+    scene.add(mark);
+  });
 }
 
 /** Repeating pale pattern, multiplied with the layer's colour. `size` = meters per tile. */
@@ -468,13 +501,13 @@ export function grassGround(): THREE.MeshStandardMaterial {
 /** Ground, fields, 3D sunken ponds and textured roads. */
 export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: number, shapes: Map<string, RoadShape>) {
   const { minX, maxX, minZ, maxZ } = map.bounds, m = 500, aniso = Math.min(8, maxAnisotropy);
-  const [grass, dirt, tiles, bank, shoulder, contact] = Array.from({ length: 6 }, () => new Layer());
+  const [country, campus, grass, dirt, tiles, bank, shoulder, contact] = Array.from({ length: 8 }, () => new Layer());
   const roadLayers: Record<RoadType, RoadLayer> = {
     asphalt: new RoadLayer(), pitch: new RoadLayer(), concrete: new RoadLayer(), brick: new RoadLayer(), earth: new RoadLayer(),
   };
 
-  grass.fill([[minX - m, minZ - m], [maxX + m, minZ - m], [maxX + m, maxZ + m], [minX - m, maxZ + m]], GRASS.country);
-  for (const ring of map.campus) grass.fill(ring, GRASS.campus);
+  country.fill([[minX - m, minZ - m], [maxX + m, minZ - m], [maxX + m, maxZ + m], [minX - m, maxZ + m]], GRASS.country);
+  for (const ring of map.campus) campus.fill(ring, GRASS.campus);
   for (const a of map.areas) {
     if (a.surface === 'paved' || a.surface === 'tile') tiles.fill(a.ring, a.surface === 'tile' ? 0xf0ece2 : 0xcf8f76);
     else if (a.surface) dirt.fill(a.ring, a.surface === 'sand' ? 0xd0bf98 : 0x557339);
@@ -630,10 +663,12 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
   const flat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   const { basin, banks, water } = buildPonds(map, aniso);
 
-  scene.add(
-    grass.mesh(grassMap, -20), dirt.mesh(dirtMap, -19), tiles.mesh(tileMap, -18), bank.mesh(dirtMap, -17),
-    basin, banks, shoulder.mesh(dirtMap, -15), contact.mesh(flat, -10), water,
-  );
+  const layers = [
+    // What is folded over in the grass lay below the country, where nobody saw it
+    country.mesh(grassMap, -20), campus.mesh(grassMap, -19.9), grass.mesh(grassMap, -19.8, false),
+    dirt.mesh(dirtMap, -19), tiles.mesh(tileMap, -18), bank.mesh(dirtMap, -17), shoulder.mesh(dirtMap, -15),
+  ];
+  scene.add(...layers, basin, banks, contact.mesh(flat, -10), water);
   const roadMeshes = [
     roadLayers.earth.mesh(earthMat, -14),
     roadLayers.brick.mesh(brickMat, -13),
@@ -641,5 +676,6 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
     roadLayers.pitch.mesh(pitchMat, -11.5),
     roadLayers.asphalt.mesh(asphaltMat, -11),
   ];
-  for (const rm of roadMeshes) if (rm) scene.add(rm);
+  for (const rm of roadMeshes) if (rm) { scene.add(rm); layers.push(rm); }
+  onlyVisible(scene, layers);
 }
