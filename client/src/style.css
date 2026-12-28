@@ -25,7 +25,9 @@ button { font: inherit; font-weight: 600; color: #14262e; background: #ffd35c; b
 #stick.run { border-color: #ff9d47; box-shadow: 0 0 0 3px #ff9d4766; }
 #stick.run::before { border-color: #ff9d47; }
 #stick.run i { background: #ffb36b; }
-@media (pointer: coarse) { .inside #stick { display: block; } .in-lobby #stick:not(.held), .busy #stick { display: none; } }
+@media (pointer: coarse) { .inside #stick { display: block; } }
+:where(.touch).inside :is(#stick, #jump) { display: block; } /* touched, whatever the browser says about the screen */
+.in-lobby #stick:not(.held), .busy #stick { display: none; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: #ffffffcc; }
 #run { display: block; position: fixed; right: calc(20px + var(--sar)); bottom: calc(146px + var(--sab)); width: 68px; height: 68px; border-radius: 50%; padding: 0; }
 #jump { display: none; position: fixed; right: calc(20px + var(--sar)); bottom: calc(168px + var(--sab)); width: 76px; height: 76px; border-radius: 50%; padding: 0; }

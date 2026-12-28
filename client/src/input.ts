@@ -22,6 +22,11 @@ export class Input {
   private cursor: { x: number; y: number } | null = null; // while it is not held
   private released = false;    // the player pressed Esc to get the cursor back; a click on the picture hides it again
 
+  // Played with fingers or a pen? Then the cursor is never held: a browser that holds it gives the picture no more touches,
+  // and tablets with a pen say that they have a mouse.
+  private fingers = matchMedia('(pointer: coarse)').matches;
+  private hovers = 0;          // moves of a mouse without a button: a finger cannot do that
+
   constructor(private canvas: HTMLElement, private stickEl: HTMLElement, private runButton: HTMLElement, jumpButton: HTMLElement) {
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return; // typing a name
@@ -43,8 +48,21 @@ export class Input {
       this.zoom(Math.exp(e.deltaY * 0.001));
     }, { passive: false });
 
+    // Before everything else: what is the player using right now?
+    addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || e.buttons) return;
+      if (++this.hovers > 4 && this.fingers) this.touching(false);
+    }, true);
+    addEventListener('pointerdown', (e) => {
+      // Some tablets call a finger a mouse. A real one has moved about before it is pressed.
+      if (e.pointerType !== 'mouse' || (this.hovers < 5 && matchMedia('(any-pointer: coarse)').matches)) this.touching(true);
+      if (e.pointerType !== 'mouse') this.hovers = 0;
+      if (e.isPrimary && e.pointerType === 'touch') this.letGo(); // the first finger: no other can still be down, even if the browser never said so
+    }, true);
+
     // Mouse: while walking about, the cursor is hidden and held, so that the camera can turn on and on.
     document.addEventListener('mousemove', (e) => {
+      if (this.fingers) return; // a tap sends one as well
       const held = document.pointerLockElement === canvas;
       this.cursor = !held && e.target === canvas ? { x: e.clientX, y: e.clientY } : null;
       if (!this.free || (!held && e.target !== canvas)) return;
@@ -55,26 +73,26 @@ export class Input {
     });
     document.documentElement.addEventListener('mouseleave', () => { this.cursor = null; });
     // Lost with Esc: the player wants the cursor. Lost with the window: it is held again on the way back.
-    document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) this.cursor = null; else if (this.free && document.hasFocus()) this.released = true; });
+    document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && this.fingers) document.exitPointerLock(); else if (document.pointerLockElement) this.cursor = null; else if (this.free && document.hasFocus()) this.released = true; });
     addEventListener('focus', () => { if (this.free && !this.released) this.hold(); });
-    canvas.addEventListener('click', (e) => { if ((e as PointerEvent).pointerType !== 'touch' && this.free) { this.released = false; this.hold(); } });
+    canvas.addEventListener('click', (e) => { if (!this.fingers && this.free) { this.released = false; this.hold(); } });
 
     const knob = stickEl.firstElementChild as HTMLElement;
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' && this.free) return;
+      if (!this.fingers && this.free) return;
       // The stick comes to the thumb, anywhere in the lower left; everything else turns the camera.
-      if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && e.clientY >= innerHeight * 0.42 && this.stick.id < 0) {
+      if (this.fingers && e.clientX < innerWidth * 0.45 && e.clientY >= innerHeight * 0.42 && this.stick.id < 0) {
         this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
         stickEl.style.cssText = `left:${e.clientX}px;top:${e.clientY}px;bottom:auto`; stickEl.classList.add('held');
         knob.style.transform = '';
       } else if (this.look.id < 0) {
         this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      } else if (e.pointerType === 'touch' && this.pinch.id < 0) {
+      } else if (this.fingers && this.pinch.id < 0) {
         this.pinch = { id: e.pointerId, x: e.clientX, y: e.clientY };
       } else return;
-      canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* the moves below are heard everywhere anyway */ }
     });
-    canvas.addEventListener('pointermove', (e) => {
+    addEventListener('pointermove', (e) => {
       if (e.pointerId === this.stick.id) {
         const x = e.clientX - this.stick.x, y = e.clientY - this.stick.y;
         const k = Math.min(1, STICK_RADIUS / (Math.hypot(x, y) || 1));
@@ -91,17 +109,26 @@ export class Input {
       }
     });
     const end = (e: PointerEvent) => {
-      if (e.pointerId === this.stick.id) {
-        this.stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
-        stickEl.style.cssText = ''; stickEl.classList.remove('held'); knob.style.transform = ''; this.sprint(false);
-      }
+      if (e.pointerId === this.stick.id) this.dropStick();
       if (e.pointerId === this.pinch.id) this.pinch.id = -1;
       else if (e.pointerId === this.look.id) { this.look = { ...this.pinch }; this.pinch.id = -1; } // the other finger goes on looking
     };
-    canvas.addEventListener('pointerup', end);
-    canvas.addEventListener('pointercancel', end);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
     runButton.addEventListener('click', () => this.autoRun(!this.runLocked));
   }
+
+  private touching(on: boolean) {
+    this.fingers = on; document.body.classList.toggle('touch', on);
+    if (!on) return;
+    this.cursor = null;
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+  private dropStick() {
+    this.stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
+    this.stickEl.style.cssText = ''; this.stickEl.classList.remove('held'); (this.stickEl.firstElementChild as HTMLElement).style.transform = ''; this.sprint(false);
+  }
+  private letGo() { if (this.stick.id >= 0) this.dropStick(); this.look.id = this.pinch.id = -1; }
 
   private zoom(by: number) { this.distance = Math.max(2.5, Math.min(40, this.distance * by)); }
   private sprint(on: boolean) { if (on !== this.stickRun) { this.stickRun = on; this.stickEl.classList.toggle('run', on); } }
@@ -125,7 +152,7 @@ export class Input {
     if (on) { if (!this.released) this.hold(); } else if (document.pointerLockElement) document.exitPointerLock();
   }
   private hold() {
-    if (!matchMedia('(any-pointer: fine)').matches || document.pointerLockElement) return;
+    if (this.fingers || !matchMedia('(any-pointer: fine)').matches || document.pointerLockElement) return;
     this.asked = performance.now();
     // Refused without a click, or on some devices: then the mouse still turns the camera, up to the edge of the screen.
     try { void Promise.resolve(this.canvas.requestPointerLock()).catch(() => {}); } catch { /* same */ }
