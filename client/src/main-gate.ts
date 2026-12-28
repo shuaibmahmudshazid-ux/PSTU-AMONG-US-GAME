@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap } from '../../shared/map.ts';
 import { GATE, gateToWorld, LEAVES, MAIN_GATE_WINGS, mainGatePose } from '../../shared/main-gate.ts';
-import { getGatePbrKit } from './pbr.ts';
+import { getGatePbrKit, lightsUp } from './pbr.ts';
 import { canvasTexture, pstuLogoTexture } from './textures.ts';
 
 /** Paints text as large as fits the canvas width. */
@@ -31,6 +31,7 @@ export function createMainGate(map: GameMap, maxAnisotropy = 8): THREE.Group | n
   const glass: THREE.BufferGeometry[] = [];
   const finials: THREE.BufferGeometry[] = [];
   const lights: THREE.BufferGeometry[] = [];
+  const downlights: THREE.BufferGeometry[] = []; // white by day, green at night
 
   type Range = [number, number];
   const box = (x: Range, y: Range, z: Range) => {
@@ -56,41 +57,36 @@ export function createMainGate(map: GameMap, maxAnisotropy = 8): THREE.Group | n
     arr.push(g);
   };
 
-  /** PBR terracotta brick tower with polished black granite plinth & recessed reveal bands. */
-  const tower = (p: { x0: number; x1: number; depth: number; height: number }, base: number, grooves: number[]) => {
-    const d = p.depth / 2;
-    push(granite, [p.x0 - 0.03, p.x1 + 0.03], [0, base], [-d - 0.03, d + 0.03]);
-    brick([p.x0, p.x1], [base, p.height], [-d, d]);
-    for (const y of grooves) push(granite, [p.x0 - 0.02, p.x1 + 0.02], [y, y + 0.065], [-d - 0.02, d + 0.02]);
-    // Crisp top coping cap
-    push(granite, [p.x0 - 0.035, p.x1 + 0.035], [p.height, p.height + 0.07], [-d - 0.035, d + 0.035]);
+  const { block, column, post, tower, room, beam, wall } = GATE;
+  type Part = { x0: number; x1: number; z0: number; z1: number; height: number };
+  /** Brick on a low black foot, with thin black bands around it. */
+  const stack = (p: Part, bands: number[], cap = true) => {
+    push(granite, [p.x0 - 0.02, p.x1 + 0.02], [0, 0.14], [p.z0 - 0.02, p.z1 + 0.02]);
+    brick([p.x0, p.x1], [0.14, p.height], [p.z0, p.z1]);
+    for (const y of bands) push(granite, [p.x0 - 0.015, p.x1 + 0.015], [y, y + 0.07], [p.z0 - 0.015, p.z1 + 0.015]);
+    if (cap) push(granite, [p.x0 - 0.03, p.x1 + 0.03], [p.height, p.height + 0.06], [p.z0 - 0.03, p.z1 + 0.03]);
   };
-  const { block, booth, pillar, pier, beam, wall } = GATE;
-  tower(block, 0.6, [2.35, 3.95, 5.5, 7.2]);
-  tower(booth, 0.65, [2.85]);
-  tower(pillar, 0.65, [2.7, 4.5, 6.0, 7.8]);
-  tower(pier, 0.55, [2.6]);
+  stack(block, [1.1, 2.45, 4.4, 6.3]);
+  stack(tower, [2.45, 4.4, 6.3]);
+  stack(column, [], false);
+  stack(post, [1.6]);
+  stack(room, [0.6]);
+  // The guard looks out at the road inside
+  push(steel, [room.x0 + 0.45, room.x1 - 0.45], [1.1, 2.15], [room.z0 - 0.04, room.z0]);
+  push(glass, [room.x0 + 0.52, room.x1 - 0.52], [1.17, 2.08], [room.z0 - 0.06, room.z0 - 0.02]);
+  for (let y = 1.3; y < 2.05; y += 0.15) push(steel, [room.x0 + 0.52, room.x1 - 0.52], [y, y + 0.025], [room.z0 - 0.09, room.z0 - 0.06]);
 
-  // Roof beam, polished granite coping, recessed soffit lights & center brick column
+  // Roof: brick edge, black coping, and lamps in the panelled ceiling
   brick([beam.x0, beam.x1], [beam.y0, beam.y1], [beam.z0, beam.z1]);
-  push(granite, [beam.x0 - 0.06, beam.x1 + 0.06], [beam.y1, beam.y1 + 0.1], [beam.z0 - 0.06, beam.z1 + 0.06]);
-  push(granite, [beam.x0 - 0.03, beam.x1 + 0.03], [beam.y0 - 0.04, beam.y0 + 0.02], [beam.z0 - 0.03, beam.z1 + 0.03]);
-  brick([-0.26, 0.26], [booth.height, beam.y0], [-0.26, 0.26]);
-  for (const x of [-3.8, -2.4, 1.6, 3.2, 4.3]) {
-    lights.push(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 12).translate(x, beam.y0 - 0.045, 0.78));
-  }
-
-  // Guard booth recessed reflective glass windows with stainless-steel frames & horizontal bars
-  const z = booth.depth / 2;
-  for (const side of [1, -1]) {
-    const at = (a: number, b: number): Range => (side > 0 ? [z + a, z + b] : [-z - b, -z - a]);
-    for (const x of [-0.62, 0.62]) {
-      push(steel, [x - 0.48, x + 0.48], [1.40, 2.80], at(0, 0.06));
-      push(glass, [x - 0.42, x + 0.42], [1.46, 2.74], at(0.03, 0.07));
-      push(steel, [x - 0.025, x + 0.025], [1.46, 2.74], at(0.06, 0.09));
-      for (let y = 1.62; y < 2.70; y += 0.18) push(steel, [x - 0.42, x + 0.42], [y, y + 0.024], at(0.07, 0.095));
-    }
-  }
+  push(granite, [beam.x0 - 0.05, beam.x1 + 0.05], [beam.y1, beam.y1 + 0.09], [beam.z0 - 0.05, beam.z1 + 0.05]);
+  const ceiling = canvasTexture(128, 128, (g) => {
+    g.fillStyle = '#a85a44'; g.fillRect(0, 0, 128, 128);
+    for (let x = 0; x < 128; x += 32) { g.fillStyle = '#6e3426'; g.fillRect(x, 0, 5, 128); g.fillStyle = '#ba6a52'; g.fillRect(x + 5, 0, 4, 128); }
+  });
+  ceiling.wrapS = ceiling.wrapT = THREE.RepeatWrapping; ceiling.repeat.set((beam.x1 - beam.x0) / 0.5, 1);
+  group.add(new THREE.Mesh(new THREE.PlaneGeometry(beam.x1 - beam.x0, beam.z1 - beam.z0).rotateX(Math.PI / 2).translate((beam.x0 + beam.x1) / 2, beam.y0 - 0.012, (beam.z0 + beam.z1) / 2),
+    new THREE.MeshStandardMaterial({ map: ceiling, roughness: 0.6, metalness: 0.05 })));
+  for (const x of [-6.2, -4.7, -3.2, -1.7, 1.7, 3.2, 4.7, 6.2]) for (const z of [-1.5, -0.5, 1, 2]) downlights.push(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12).translate(x, beam.y0 - 0.03, z));
 
   // Decorative wing walls: PBR terracotta brick piers & rails, textured cream plaster panels, polished granite plinth, metallic finials & 3D wrought-iron spikes
   const toLocal = ([wx, wz]: readonly [number, number]): [number, number] => {
@@ -99,7 +95,7 @@ export function createMainGate(map: GameMap, maxAnisotropy = 8): THREE.Group | n
   };
   const m = new THREE.Matrix4();
   for (const w of MAIN_GATE_WINGS) {
-    const start = toLocal(gateToWorld(pose, w.side === 'west' ? block.x0 : pier.x1, 0)), end = toLocal(w.end);
+    const start = toLocal(gateToWorld(pose, w.side === 'west' ? block.x0 : room.x1, 0)), end = toLocal(w.end);
     const dx = end[0] - start[0], dz = end[1] - start[1], len = Math.hypot(dx, dz), rot = Math.atan2(-dz, dx);
     const d = wall.depth / 2, h = wall.height, n = w.panels, step = len / n;
     m.makeRotationY(rot).setPosition(start[0], 0, start[1]);
@@ -120,27 +116,26 @@ export function createMainGate(map: GameMap, maxAnisotropy = 8): THREE.Group | n
       const x = Math.min(len - 0.14, Math.max(0.14, i * step));
       brick([x - 0.15, x + 0.15], [0.36, h + 0.08], [-d - 0.04, d + 0.04], m);
       if (i > 0) {
-        finials.push(new THREE.SphereGeometry(0.14, 14, 10).translate(x, h + 0.20, 0).applyMatrix4(m));
+        // A small black lantern on every pier
+        push(darkMetal, [x - 0.09, x + 0.09], [h + 0.08, h + 0.14], [-0.09, 0.09], m);
+        lights.push(new THREE.CylinderGeometry(0.1, 0.065, 0.24, 6).translate(x, h + 0.26, 0).applyMatrix4(m));
+        darkMetal.push(new THREE.ConeGeometry(0.15, 0.14, 6).translate(x, h + 0.45, 0).applyMatrix4(m));
       }
     }
   }
 
-  // True 3D modeled stainless-steel gate leaves (vertical spear bars, frame posts & ornamental horizontal bands!)
+  // Steel leaves: spears, rails, and a band of rings
+  const leafSteel: THREE.BufferGeometry[] = [];
   for (const l of LEAVES) {
-    const len = l.length, gh = GATE.leafHeight;
-    // Front & back vertical frame posts
-    push(steel, [l.x - 0.035, l.x + 0.035], [0.06, gh], [-0.07, 0]);
-    push(steel, [l.x - 0.035, l.x + 0.035], [0.06, gh], [-len, -len + 0.07]);
-    // 4 horizontal ornamental cross-bands
-    for (const y of [0.24, 1.05, 1.98, 2.72]) {
-      push(steel, [l.x - 0.028, l.x + 0.028], [y, y + 0.11], [-len, 0]);
-    }
-    // Vertical spear pickets with pointed tips
-    const count = Math.max(4, Math.round(len / 0.14));
-    for (let i = 1; i < count; i++) {
-      const pz = -(len * i) / count;
-      push(steel, [l.x - 0.014, l.x + 0.014], [0.08, gh - 0.08], [pz - 0.014, pz + 0.014]);
-      steel.push(new THREE.ConeGeometry(0.028, 0.12, 4).translate(l.x, gh - 0.02, pz));
+    const gh = GATE.leafHeight, n = Math.round(l.length / 0.15);
+    m.makeRotationY(l.dir === 1 ? 0 : l.dir === -1 ? Math.PI : Math.PI / 2).setPosition(l.x, 0, 0); // along +x of the leaf
+    for (const x of [0.035, l.length - 0.035]) push(leafSteel, [x - 0.035, x + 0.035], [0.06, gh], [-0.035, 0.035], m);
+    for (const y of [0.16, 1.2, 1.48, 2.62]) push(leafSteel, [0, l.length], [y, y + 0.06], [-0.026, 0.026], m);
+    for (let i = 1; i < n; i++) {
+      const x = (l.length * i) / n;
+      push(leafSteel, [x - 0.013, x + 0.013], [0.16, gh - 0.02], [-0.013, 0.013], m);
+      leafSteel.push(new THREE.ConeGeometry(0.03, 0.14, 4).translate(x, gh + 0.05, 0).applyMatrix4(m));
+      leafSteel.push(new THREE.TorusGeometry(0.075, 0.012, 4, 10).translate(x + l.length / n / 2, 1.37, 0).applyMatrix4(m));
     }
   }
 
@@ -152,7 +147,13 @@ export function createMainGate(map: GameMap, maxAnisotropy = 8): THREE.Group | n
     mesh.receiveShadow = true;
     group.add(mesh);
   };
-  add(bricks, kit.terracotta);
+  // The bricks here are a darker, browner red than those of the campus
+  const red = Object.assign(kit.terracotta.clone(), { onBeforeCompile: kit.terracotta.onBeforeCompile, customProgramCacheKey: kit.terracotta.customProgramCacheKey });
+  red.color.setRGB(0.5, 0.62, 0.86);
+  const grey = Object.assign(kit.steel.clone(), { onBeforeCompile: kit.steel.onBeforeCompile, customProgramCacheKey: kit.steel.customProgramCacheKey });
+  grey.color.setHex(0x4c5154);
+  add(leafSteel, grey);
+  add(bricks, red);
   add(granite, kit.granite);
   add(plaster, kit.plasterCream);
   add(steel, kit.steel);
@@ -160,36 +161,31 @@ export function createMainGate(map: GameMap, maxAnisotropy = 8): THREE.Group | n
   add(glass, kit.glass, false);
   add(finials, kit.gold);
   add(lights, kit.warmLight, false);
+  add(downlights, lightsUp(new THREE.MeshStandardMaterial({ color: 0xfff8e2, emissive: 0x35ff6a, roughness: 0.2 }), 0, 1.3, 1.7), false);
 
-  // Crisp signage & PSTU emblem
-  const signMat = (tex: THREE.Texture) => new THREE.MeshStandardMaterial({
-    map: tex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide, roughness: 0.35, metalness: 0.12,
-  });
-  const sign = (w: number, h: number, x: number, y: number, depth: number, texture: THREE.Texture) =>
-    group.add(new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(x, y, depth + 0.035), signMat(texture)));
-
-  sign(6.1, 0.74, 0, (beam.y0 + beam.y1) / 2 + 0.06, beam.z1 + 0.02, canvasTexture(1536, 184, (g) => {
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#2a110a'; g.translate(6, 6);
-    fitText(g, 'পটুয়াখালী বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়', 96, 130, 1500, BANGLA);
-    g.fillStyle = '#fffdf8'; g.translate(-6, -6);
-    fitText(g, 'পটুয়াখালী বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়', 96, 130, 1500, BANGLA);
-  }));
-  sign(2.7, 0.62, (block.x0 + block.x1) / 2, 4.85, block.depth / 2, canvasTexture(1024, 236, (g) => {
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const [o, color] of [[-5, '#1d0f09'], [0, '#f5d490']] as const) {
-      g.fillStyle = color;
-      g.setTransform(1, 0, 0, 1, -o, -o);
-      fitText(g, 'Patuakhali Science and', 64, 92, 990, 'Arial, sans-serif');
-      fitText(g, 'Technology University', 174, 92, 990, 'Arial, sans-serif');
-    }
-  }));
-  sign(1.28, 1.38, 0, 3.62, z, pstuLogoTexture());
-  sign(0.78, 0.5, 0, 1.02, z, canvasTexture(256, 164, (g) => {
-    g.fillStyle = '#f7f7f4'; g.fillRect(0, 0, 256, 164);
-    g.strokeStyle = '#1b1d20'; g.lineWidth = 6; g.strokeRect(5, 5, 246, 154);
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#163882';
-    fitText(g, 'বিশ্ববিদ্যালয় গেট', 82, 44, 220, BANGLA);
-  }));
+  // Raised letters: dark layers behind the coloured one. `back`: on the side of the campus
+  type Paint = (g: CanvasRenderingContext2D) => void;
+  const place = (w: number, h: number, x: number, y: number, z: number, back: boolean, material: THREE.Material) =>
+    group.add(new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateY(back ? Math.PI : 0).translate(x, y, z), material));
+  const letters = (w: number, h: number, x: number, y: number, z: number, back: boolean, color: string, side: string, paint: Paint) => {
+    const texture = (c: string) => canvasTexture(1536, Math.round((1536 * h) / w), (g) => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c; paint(g); });
+    const out = back ? -1 : 1, edge = new THREE.MeshStandardMaterial({ map: texture(side), alphaTest: 0.5, roughness: 0.6 });
+    for (let i = 1; i <= 4; i++) place(w, h, x, y, z + out * 0.018 * i, back, edge);
+    const face = texture(color), neon = back ? face : texture('#ff1030'); // glows a little by day, to be read in the shade as well, and like neon at night
+    place(w, h, x, y, z + out * 0.09, back, lightsUp(new THREE.MeshStandardMaterial({ map: face, emissive: 0xffffff, emissiveMap: neon, transparent: true, alphaTest: 0.08, roughness: 0.4, metalness: 0.1 }), 0.3, back ? 0.5 : 0.9, back ? 0.8 : 1.15));
+  };
+  const bangla = 'পটুয়াখালী বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়', RED = '#f3231c', WHITE = '#fbfaf6';
+  const title: Paint = (g) => fitText(g, bangla, g.canvas.height * 0.52, 170, 1500, BANGLA);
+  const english: Paint = (g) => { const h = g.canvas.height; fitText(g, 'Patuakhali Science and', h * 0.28, h * 0.42, 1500, 'Arial, sans-serif'); fitText(g, 'Technology University', h * 0.74, h * 0.42, 1500, 'Arial, sans-serif'); };
+  const high = (beam.y0 + beam.y1) / 2, wide = (block.x0 + block.x1) / 2;
+  letters(9.4, 1.0, 0.4, high, beam.z1, false, RED, '#4a0c0a', title);
+  letters(7.6, 0.84, 0.3, high, beam.z0, true, WHITE, '#6b655e', title);
+  letters(3.5, 0.82, wide, 5.4, block.z1, false, RED, '#4a0c0a', english);
+  letters(3.2, 0.74, wide, 5.35, block.z0, true, WHITE, '#6b655e', english);
+  letters(0.92, 0.94, 0, 2.6, post.z1, false, RED, '#4a0c0a', (g) => { const h = g.canvas.height; fitText(g, 'মেইন', h * 0.28, 560, 1300, BANGLA); fitText(g, 'গেইট', h * 0.74, 560, 1300, BANGLA); });
+  place(1.6, 1.72, wide, 3.46, block.z1 + 0.05, false, lightsUp(new THREE.MeshStandardMaterial({ map: pstuLogoTexture(), emissive: 0xffffff, emissiveMap: pstuLogoTexture(), transparent: true, alphaTest: 0.08, roughness: 0.35, metalness: 0.12 }), 0, 0.3, 0.62));
+  // A dark bronze plaque on the back
+  group.add(new THREE.Mesh(box([wide - 0.55, wide + 0.55], [2.8, 4.05], [block.z0 - 0.05, block.z0]), new THREE.MeshStandardMaterial({ color: 0x24312d, roughness: 0.45, metalness: 0.5 })));
+  place(0.92, 1, wide, 3.42, block.z0 - 0.06, true, new THREE.MeshStandardMaterial({ map: pstuLogoTexture(), color: 0x6f8f80, transparent: true, alphaTest: 0.08, roughness: 0.45, metalness: 0.4 }));
   return group;
 }

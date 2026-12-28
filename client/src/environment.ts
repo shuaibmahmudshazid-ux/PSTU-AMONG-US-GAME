@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { clock, daylight, moveSun, setTwilight, SKY } from './sky.ts';
-import { getGatePbrKit, updateCampusEnvMap, windowGlow } from './pbr.ts';
+import { getGatePbrKit, updateCampusEnvMap, windowGlow, nightSigns, polished } from './pbr.ts';
 import { POLES } from '../../shared/roadside.ts';
 import { LAMPS, NORTH_POLES } from '../../shared/campus-props.ts';
 import { canvasTexture } from './textures.ts';
 
 /** Warm campus streetlamp & landmark night-light anchors [x, y, z, color, intensity, distance]. */
+const GREEN = 0x2cff62; // under the roof of Main Gate
 const NIGHT_LAMPS: [number, number, number, number, number, number][] = [
-  [-219.8, 5.6, 215.5, 0xffd28e, 10, 22],  // Main Gate beam downlights
+  [-223.6, 5.7, 215.3, GREEN, 7, 16], [-216.2, 5.7, 216.1, GREEN, 7, 16],  // Main Gate, one over each lane
   [-229.0, 3.6, 109.6, 0xffd690, 12, 22],  // Admin Building golden porch
   [-219.0, 3.8, 108.0, 0xffe0a8, 8, 18],   // Admin courtyard & bollards
   [-354.4, 3.6, 48.4, 0xfff2dc, 10, 20],   // Obodan Chinho memorial
@@ -58,7 +59,7 @@ function createCampusLampVisuals(): { group: THREE.Group; poolMat: THREE.MeshBas
 
   // Batched instanced glowing LED lamp bulbs atop every pole (fog: false so distant campus lights shine clearly from afar!)
   const bulbGeo = new THREE.SphereGeometry(0.19, 8, 6);
-  const bulbMat = kit.warmLight.clone();
+  const bulbMat = kit.warmLight.clone(); bulbMat.emissiveIntensity = 1.3;
   bulbMat.fog = false;
   const poleLamps = [...POLES.east, ...POLES.west, ...NORTH_POLES];
   const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, poleLamps.length);
@@ -102,11 +103,12 @@ function createCampusLampVisuals(): { group: THREE.Group; poolMat: THREE.MeshBas
   halos.frustumCulled = false;
 
   const m = new THREE.Matrix4();
-  NIGHT_LAMPS.forEach(([x, y, z, , , dist], i) => {
+  const tint = new THREE.Color();
+  NIGHT_LAMPS.forEach(([x, y, z, color, , dist], i) => {
     const r = dist * 0.82;
     m.makeScale(r, 1, r).setPosition(x, 0.12, z); // above the grass
-    pools.setMatrixAt(i, m);
-    const hs = y > 5.0 ? 5.6 : 4.2;
+    pools.setMatrixAt(i, m); pools.setColorAt(i, color === GREEN ? tint.setRGB(0.1, 0.6, 0.25) : tint.setRGB(1, 1, 1));
+    const hs = color === GREEN ? 0 : y > 5.0 ? 5.6 : 4.2; // the halo is warm
     m.makeScale(hs, hs, hs).setPosition(x, y > 5.0 ? 7.65 : y, z);
     halos.setMatrixAt(i, m);
   });
@@ -346,12 +348,12 @@ export class Environment {
 
     // 2. Directional sun / moon & Hemisphere ambient lighting
     if (isNight) {
-      this.sun.color.setHex(0x7ca2dc); // clear moonlight
-      this.sun.intensity = 0.58;
-      this.hemi.color.setHex(0x2c3f5e);
-      this.hemi.groundColor.setHex(0x181c24);
-      this.hemi.intensity = 0.64;
-      this.renderer.toneMappingExposure = 1.0;
+      this.sun.color.setHex(0x9db8e2); // soft moonlight: dark, but everything can be made out
+      this.sun.intensity = 0.85;
+      this.hemi.color.setHex(0x5a7299);
+      this.hemi.groundColor.setHex(0x3a404c);
+      this.hemi.intensity = 1.5;
+      this.renderer.toneMappingExposure = 1.08;
     } else if (isSunrise) {
       this.sun.color.setHex(0xffd2a0); // first soft gold
       this.sun.intensity = 2.15;
@@ -376,7 +378,7 @@ export class Environment {
     }
 
     // 3. Atmospheric fog & background color (main campus lights stay visible from afar; only very distant horizon fades to soft night dark)
-    const fogHex = isNight ? 0x0c1524 : isSunrise ? 0xb3bccd : isSunset ? 0xc87a58 : isRain ? 0x9aa8b4 : isSnow ? 0xcfdbe6 : SKY;
+    const fogHex = isNight ? 0x1a2740 : isSunrise ? 0xb3bccd : isSunset ? 0xc87a58 : isRain ? 0x9aa8b4 : isSnow ? 0xcfdbe6 : SKY;
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) {
       fog.color.setHex(fogHex);
@@ -387,11 +389,13 @@ export class Environment {
 
     // 4. All campus lights, atmospheric halos & indoor building windows glow warmly from late sunset through night!
     const kit = getGatePbrKit();
-    kit.warmLight.emissiveIntensity = isNight ? 5.2 : this.lampsOn ? 3.6 : 0;
-    windowGlow.value = isNight ? 1.0 : this.lampsOn ? 0.38 : 0.0;
+    kit.warmLight.emissiveIntensity = isNight ? 1.7 : this.lampsOn ? 1.4 : 0; // soft: nothing may dazzle
+    windowGlow.value = isNight ? 0.34 : this.lampsOn ? 0.22 : 0.0;
+    for (const s of nightSigns) s.material.emissiveIntensity = isNight ? s.night : this.lampsOn ? s.dusk : s.day;
+    for (const { material, day, shine } of polished) { material.roughness = isNight ? 0.75 : this.lampsOn ? 0.5 : day; material.envMapIntensity = isNight ? 0.5 : shine; }
     this.lampVisuals.visible = this.lampsOn;
-    this.poolMat.opacity = isNight ? 0.95 : 0.50;
-    this.haloMat.uniforms.uOpacity.value = isNight ? 0.88 : 0.44;
+    this.poolMat.opacity = isNight ? 0.6 : 0.36;
+    this.haloMat.uniforms.uOpacity.value = isNight ? 0.36 : 0.22;
     for (const pl of this.lampPool) pl.visible = this.lampsOn;
     this.lastLampX = Infinity; // force immediate lamp snap on next update
     this.onModeChange?.(this.activeTime);
@@ -424,7 +428,7 @@ export class Environment {
       if (Math.hypot(camPos.x - this.lastLampX, camPos.z - this.lastLampZ) > 3.0) {
         this.lastLampX = camPos.x;
         this.lastLampZ = camPos.z;
-        const mult = this.activeTime === 'night' ? 1.0 : 0.45;
+        const mult = this.activeTime === 'night' ? 0.55 : 0.3;
         const ranked = NIGHT_LAMPS
           .map((l) => ({ l, d2: (l[0] - camPos.x) ** 2 + (l[2] - camPos.z) ** 2 }))
           .sort((a, b) => a.d2 - b.d2);

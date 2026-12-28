@@ -17,6 +17,7 @@ export const buildings = [
   { id: 'e13', name: 'Pirtala Bazar Jame Mosque', levels: 2, kind: 'other', box: [-26, 43, -13, 58] },
   { id: 'e15', name: 'Dumki Medicare Diagnostic Center', levels: 3, kind: 'other', box: [-24, 95, -11, 107] },
   { id: 'e16', name: 'Staff Quarter', levels: 2, kind: 'campus', box: [250, 144, 272, 154] },
+  { id: 'e17', name: '', levels: 9, kind: 'construction', box: [-243, 242, -219, 260] }, // across the highway from Main Gate
 ];
 
 /** Lanes that Google Maps shows and OpenStreetMap does not. */

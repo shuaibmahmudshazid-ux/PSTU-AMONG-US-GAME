@@ -95,7 +95,7 @@ export function createSky(phone: boolean): THREE.Mesh {
 
         // 4. Deep realistic midnight sky + twinkling stars + glowing moon!
         if (nightMix > 0.001) {
-          vec3 nLow = vec3(0.02, 0.035, 0.065), nHigh = vec3(0.005, 0.01, 0.025);
+          vec3 nLow = vec3(0.042, 0.066, 0.115), nHigh = vec3(0.013, 0.024, 0.055);
           vec3 nightCol = mix(nLow, nHigh, pow(smoothstep(0.0, 0.65, max(h, 0.0)), 0.6));
           // Crisp procedural twinkling stars above horizon
           if (h > 0.04) {
@@ -118,8 +118,8 @@ export function createSky(phone: boolean): THREE.Mesh {
         }
 
         // Horizon silhouette tree line tinted to match time of day
-        vec3 hz = mix(mix(low, twilight[3], sunsetMix * 0.7), vec3(0.018, 0.03, 0.055), nightMix);
-        vec3 tr = mix(tree, vec3(0.01, 0.015, 0.02), nightMix * 0.95);
+        vec3 hz = mix(mix(low, twilight[3], sunsetMix * 0.7), vec3(0.04, 0.062, 0.105), nightMix);
+        vec3 tr = mix(tree, vec3(0.018, 0.028, 0.042), nightMix * 0.95);
         vec2 ring = normalize(d.xz); float soft = max(fwidth(h), 0.0004);
         float far = tops(ring + 5.0, 0.026), near = tops(ring * 1.3 - 3.0, 0.017);
         c = mix(c, mix(hz, tr, 0.38), (1.0 - smoothstep(far - soft, far + soft, h)) * smoothstep(-0.002, 0.012, h));

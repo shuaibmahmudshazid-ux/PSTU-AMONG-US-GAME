@@ -504,7 +504,8 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
   }).sort((a, b) => a.width - b.width);
 
   for (const s of shapes.values()) shoulder.strip(s.line, 0.25, 1.4, 0xc4b48f, false, s);
-  for (const s of shapes.values()) roadLayers.pitch.strip(s.line, -0.08, 0.3, 0xffffff, 7.5, 1, s);
+  const highways = new Set(map.roads.filter((r) => roadTypeOf(r) === 'asphalt').map((r) => r.id)); // with a dashed line in the middle
+  for (const s of shapes.values()) if (highways.has(s.id)) roadLayers.asphalt.strip(s.line, -0.08, 0.35, 0xffffff, 9, 1, s); else roadLayers.pitch.strip(s.line, -0.08, 0.3, 0xffffff, 7.5, 1, s);
   for (const r of clippedRoads) if (!shapes.has(r.id)) shoulder.strip(r.points, r.width + 0.5, r.width > 3 ? 1.5 : 0.7, 0xc4b48f);
   for (const r of clippedRoads) {
     if (shapes.has(r.id)) continue; // drawn above

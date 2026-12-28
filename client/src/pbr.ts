@@ -4,6 +4,13 @@ import { SUN } from './sky.ts';
 /** Shared night/sunset indoor window glow strength (0 = day, 0.38 = sunset, 1.0 = night). */
 export const windowGlow = { value: 0 };
 
+/** Signs and lamps with a light of their own: how strongly they glow by day, at dusk and at night. Set by environment.ts. */
+export const nightSigns: { material: THREE.MeshStandardMaterial; day: number; dusk: number; night: number }[] = [];
+export function lightsUp(material: THREE.MeshStandardMaterial, day: number, dusk: number, night: number) {
+  nightSigns.push({ material, day, dusk, night }); material.emissiveIntensity = day;
+  return material;
+}
+
 /**
  * Gives every glowing material a shader program that no other colour of glow uses. Some phones keep the glow of the
  * last material drawn with a program: the orange of the task signs then covered the bridge, the lamp posts and walls.
@@ -18,6 +25,9 @@ export function separateGlow(root: THREE.Object3D) {
     }
   });
 }
+
+/** Polished metal throws the moon back like a lamp. At night it is duller. */
+export const polished: { material: THREE.MeshStandardMaterial; day: number; shine: number }[] = [];
 
 /** Deterministic PRNG so procedural PBR maps look identical on every load. */
 function makeRnd(seed: number) {
@@ -579,7 +589,7 @@ export function getGatePbrKit(aniso = 8): GatePbrKit {
           if (h > 0.18) {
             float fy = fract(vWinW.y / 3.2);
             float roomGrad = 0.55 + 0.45 * smoothstep(0.25, 0.78, fy); // brighter near ceiling tube-light
-            vec3 roomCol = mix(vec3(1.0, 0.84, 0.58), vec3(0.86, 0.93, 1.0), smoothstep(0.45, 0.85, h2));
+            vec3 roomCol = mix(vec3(1.0, 0.76, 0.46), vec3(1.0, 0.88, 0.70), smoothstep(0.45, 0.85, h2));
             totalEmissiveRadiance += roomCol * (0.62 + 0.46 * h) * roomGrad * uWinGlow;
           }
         }`);
@@ -693,7 +703,7 @@ export function makeFacadePbrMaterial(map: THREE.CanvasTexture, isBrick: boolean
         float rh = fract(sin(dot(roomCell, vec3(127.1, 311.7, 74.7))) * 43758.5453);
         float rh2 = fract(sin(dot(roomCell, vec3(269.5, 183.3, 191.9))) * 43758.5453);
         float roomOn = step(0.18, rh) * (0.62 + 0.46 * rh);
-        vec3 roomTint = mix(vec3(1.0, 0.84, 0.56), vec3(0.86, 0.94, 1.0), smoothstep(0.42, 0.84, rh2));
+        vec3 roomTint = mix(vec3(1.0, 0.76, 0.46), vec3(1.0, 0.88, 0.70), smoothstep(0.42, 0.84, rh2));
         totalEmissiveRadiance *= roomTint * roomOn * uWinGlow;`);
   };
   return enhanceAtmosphere(mat, 0.18, isBrick ? 'facBrickLit' : 'facPlasterLit');

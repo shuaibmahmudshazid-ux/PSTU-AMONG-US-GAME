@@ -3,8 +3,9 @@ import { buildingHeight, type GameMap, type Pt } from './map.ts';
 import { mainGateObstacles } from './main-gate.ts';
 import { firstGateObstacles } from './first-gate.ts';
 import { minarGround, minarObstacles } from './shahid-minar.ts';
-import { roadsideObstacles } from './roadside.ts';
-import { campusObstacles } from './campus-props.ts';
+import { roadsideObstacles, roadsideWalls } from './roadside.ts';
+import { campusObstacles, campusWalls } from './campus-props.ts';
+import { wallsOfThen } from './planting.ts';
 import { libraryObstacles } from './library.ts';
 import { bridgeObstacles, deckHeight } from './bridge.ts';
 import { cementBridgeObstacles, cementDeckHeight } from './pirtola-bridge.ts';
@@ -59,7 +60,7 @@ export class CollisionWorld {
 
   constructor(map: GameMap) {
     this.map = map;
-    this.obstacles = [...mainGateObstacles(map), ...firstGateObstacles(map), ...minarObstacles(map), ...roadsideObstacles(), ...campusObstacles(), ...libraryObstacles(), ...bridgeObstacles(), ...cementBridgeObstacles(),
+    this.obstacles = [...firstGateObstacles(map), ...minarObstacles(map), ...roadsideObstacles(), ...campusObstacles(), ...libraryObstacles(), ...bridgeObstacles(), ...cementBridgeObstacles(),
       ...map.houses.map((h) => ({ ring: h.ring, height: h.h + 0.6 }))];
     for (const o of this.obstacles) this.addObstacle(o);
     for (const b of map.buildings) this.index(this.solids, b.outer, 0, { ring: b.outer, holes: b.holes, top: Infinity });
@@ -72,13 +73,15 @@ export class CollisionWorld {
       }
     }
     const addProps = (list: Obstacle[]) => { for (const o of list) this.addObstacle(o, this.props.grid, this.props.solids); };
-    addProps([...taskObstacles(), ...tableObstacles(), ...minarGround(map)]);
+    addProps([...taskObstacles(), ...tableObstacles(), ...minarGround(map), ...wallsOfThen(map)]);
     const planted = plantTrees(map, this); // while the props are there: no tree may stand in one
     this.props = { grid: new Map(), solids: new Map() }; addProps([...taskObstacles(), ...tableObstacles()]); // the ground of the Minar may be walked on
+    for (const o of [...mainGateObstacles(map), ...roadsideWalls(), ...campusWalls()]) { this.obstacles.push(o); this.addObstacle(o); }
+    const standing = planted.filter((t) => this.isFree(...t.at)); // none in a wall that was moved
     // Found by tools/solids.mjs. After the trees, so that these keep their places.
     for (const o of solids as Obstacle[]) this.addObstacle(o);
     this.roads = shapeRoads(map, this);
-    this.trees = clearWalls(clearRoads(planted, this.roads, this), map, this.roads, this);
+    this.trees = clearWalls(clearRoads(standing, this.roads, this), map, this.roads, this);
     this.playing = false;
     for (const { at, kind, scale } of this.trees) this.index(this.trunks, [at], 1, { at, r: TRUNK[kind] * scale + PLAYER_RADIUS });
   }

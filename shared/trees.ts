@@ -25,6 +25,7 @@ const PARIS: { from: Pt; to: Pt; trees: number[]; palms: number[] } = {
 /** Kept low, so that the front of a building can be seen from far away. `out` = direction its front faces. */
 const LOW_TREES: { front: Pt; out: Pt; deep: number; left: number; right: number; size: number }[] = [
   { front: [-277.2, -128.9], out: [-0.109, 0.994], deep: 26, left: 40, right: 50, size: 0.4 }, // Zia Hall, seen from the playground
+  { front: [-219.9, 215.7], out: [0.108, -0.994], deep: 16, left: 0, right: 15, size: 0.5 }, // the name on the back of Main Gate
 ];
 const PALMS: Pt[] = [[-176.4, -96.2], [-175.2, -75.6]]; // beside the library front
 

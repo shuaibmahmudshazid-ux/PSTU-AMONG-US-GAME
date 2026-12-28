@@ -6,10 +6,10 @@ import type { Pt } from './map.ts';
 export interface Placed { at: Pt; a: number }
 export interface CampusFence { line: Pt[]; height: number; style: 'white' | 'brick' | 'low-brick' | 'mesh' }
 export const CAMPUS_FENCES: CampusFence[] = [
-  { style: 'white', height: 1.98, line: [[-339.2, -127], [-359.2, 8], [-366.1, 47.8]] },           // west side of the campus into First Gate
-  { style: 'low-brick', height: 2.2, line: [[-380, 106], [-362, 120.3], [-281.6, 182.1], [-247.8, 207.2]] }, // highway NW of Main Gate
+  { style: 'white', height: 1.98, line: [[-341, -127.3], [-361, 7.7], [-366.1, 47.8]] },           // west side of the campus into First Gate
+  { style: 'low-brick', height: 2.2, line: [[-380, 106], [-361.2, 119.2], [-280.5, 180.4], [-246.3, 205.2]] }, // highway NW of Main Gate
   { style: 'low-brick', height: 2.2, line: [[-197.8, 234.8], [-189, 246.5], [-165, 263], [-149, 273.5], [-138, 279.5], [-125, 284]] }, // highway SE of Main Gate
-  { style: 'brick', height: 1.6, line: [[-141, 77.8], [-134.6, 78.6], [-135.4, 104]] },             // corner of Teachers Housing Road
+  { style: 'brick', height: 1.6, line: [[-141, 79.3], [-134.6, 80.1], [-135.4, 104]] },             // corner of Teachers Housing Road
   { style: 'mesh', height: 2.2, line: [[80, 23.2], [109, 18.3]] },                                  // school field
   { style: 'mesh', height: 2.2, line: [[113, 17.6], [146, 12]] },
 ];
@@ -22,18 +22,18 @@ export const BENCHES: (Placed & { style: 'green' | 'red' | 'steel' })[] = [
 ];
 export const LAMPS: Pt[] = [
   ...[-20, -32, -44, -56].flatMap((z): Pt[] => [[506.4, z], [515.6, z]]),
-  [-121, 39.8], [-107, 79.6], [-318, -106], [-262, -98],
+  [-120.7, 40.8], [-107.2, 81.5], [-318, -106], [-262, -98],
 ];
 export const FLOODLIGHTS: Pt[] = [[-326, -96], [-240, -84], [-343, -8], [-249, 4]];
 export const GOALS: Placed[] = [{ at: [-283.5, -101], a: 0.13 }, { at: [-296, -3], a: 0.13 + Math.PI }];
 export const BUSES: Placed[] = [{ at: [-341.6, 68], a: 0.05 }, { at: [-345.6, 68.4], a: 0.05 }, { at: [-341.4, 82], a: 0.05 }];
 export const EASYBIKES: Placed[] = [
   { at: [-26.2, 86.5], a: 1.45 }, { at: [43.1, 52.5], a: 0.2 }, { at: [52.5, 75.5], a: 3.1 }, { at: [-227.5, 239], a: 0.9 }, { at: [-234, 234.6], a: 0.95 },
-  { at: [-368.5, 50.2], a: 1.5 }, { at: [-118, 80.4], a: 1.65 }, { at: [56.6, 169.5], a: 0.1 },
+  { at: [-368.5, 50.2], a: 1.5 }, { at: [-118, 81.1], a: 1.65 }, { at: [56.6, 169.5], a: 0.1 },
 ];
 export const MEMORIAL = { at: [-354.4, 48.4] as Pt, radius: 2.6, a: -0.75 };
 export const FLOWER_BED = { at: [-275, -170] as Pt, rx: 6, rz: 3.6 };
-export const NORTH_POLES: Pt[] = [[-183, 25.6], [-150, 29.4], [-118, 32.6], [-86, 35.6], [-50, 39.4]];
+export const NORTH_POLES: Pt[] = [[-183.2, 25.2], [-149.3, 27.7], [-118.2, 30.8], [-86.4, 34.2], [-49.6, 36.4]];
 
 /** Corners of a w x d rectangle around a placed object. */
 export const footprint = ({ at: [x, z], a }: Placed, w: number, d: number): Pt[] =>
@@ -42,13 +42,13 @@ export const footprint = ({ at: [x, z], a }: Placed, w: number, d: number): Pt[]
 const oval = ([x, z]: Pt, rx: number, rz: number): Pt[] =>
   Array.from({ length: 14 }, (_, i): Pt => [x + Math.cos((i / 7) * Math.PI) * rx, z + Math.sin((i / 7) * Math.PI) * rz]);
 
+export const campusWalls = (fences = CAMPUS_FENCES): Obstacle[] => fences.flatMap(({ line, height, style }) => line.slice(1).map((b, i) => {
+  const a = line[i], mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  return { ring: footprint({ at: mid, a: Math.atan2(b[0] - a[0], b[1] - a[1]) }, 0.24, Math.hypot(b[0] - a[0], b[1] - a[1])), height: style === 'mesh' ? 0 : height };
+}));
 export function campusObstacles(): Obstacle[] {
   const post = (at: Pt, height = 0) => ({ ring: footprint({ at, a: 0 }, 0.26, 0.26), height });
   return [
-    ...CAMPUS_FENCES.flatMap(({ line, height, style }) => line.slice(1).map((b, i) => {
-      const a = line[i], mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      return { ring: footprint({ at: mid, a: Math.atan2(b[0] - a[0], b[1] - a[1]) }, 0.24, Math.hypot(b[0] - a[0], b[1] - a[1])), height: style === 'mesh' ? 0 : height };
-    })),
     ...BENCHES.map((b) => ({ ring: footprint(b, 1.8, 0.6), height: 0, top: 0.47 })),
     ...BUSES.map((b) => ({ ring: footprint(b, 2.5, 9.4), height: 3 })),
     ...EASYBIKES.map((b) => ({ ring: footprint(b, 1.3, 2.7), height: 0 })),

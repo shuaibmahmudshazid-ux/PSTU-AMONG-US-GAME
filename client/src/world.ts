@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { buildingHeight, FLOOR_HEIGHT, PARAPET, type Building, type GameMap, type Pt } from '../../shared/map.ts';
 import { pointInRing } from '../../shared/collision.ts';
 import { createMainGate } from './main-gate.ts';
+import { createHighwayTower, HIGHWAY_TOWER_ID } from './highway-tower.ts';
 import { ADMIN_BUILDING_ID, createAdminBuilding } from './admin-building.ts';
 import { createTransportSection, TRANSPORT_IDS } from './transport-section.ts';
 import { createHealthCentre, HEALTH_CENTRE_ID } from './health-centre.ts';
@@ -103,7 +104,7 @@ function addBuildings(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
     }
   };
   map.buildings.forEach((b) => {
-    if (b.id === 'e8' || b.id === ADMIN_BUILDING_ID || TRANSPORT_IDS.has(b.id) || b.id === HEALTH_CENTRE_ID) return; // rendered as bespoke landmarks
+    if (b.id === 'e8' || b.id === HIGHWAY_TOWER_ID || b.id === ADMIN_BUILDING_ID || TRANSPORT_IDS.has(b.id) || b.id === HEALTH_CENTRE_ID) return; // rendered as bespoke landmarks
     const h = b.levels * FLOOR_HEIGHT, outer = drawnOutline(b);
     const rings = [{ ring: oriented(outer, true), yard: false }, ...b.holes.map((r) => ({ ring: oriented(r, false), yard: true }))];
     for (const { ring, yard } of rings) {
@@ -180,7 +181,7 @@ function addLandmarks(scene: THREE.Scene, map: GameMap, maxAnisotropy: number, r
   if (firstGate) scene.add(firstGate);
   const minar = createShahidMinar(map);
   if (minar) scene.add(minar);
-  scene.add(createRoadside(roads), createCampusDetails(roads), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBazaar(map));
+  scene.add(createRoadside(roads), createCampusDetails(roads), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBazaar(map), createHighwayTower(map));
 }
 
 export function buildScene(map: GameMap, maxAnisotropy: number, roads: Map<string, RoadShape>): THREE.Scene {

@@ -1,30 +1,28 @@
 // Size and place of the main gate, estimated from a photo. Shared by the renderer and collision.
 import type { GameMap, Pt } from './map.ts';
 
-/** Local space: x = right when seen from the highway, z = towards the highway. Meters. */
+/** Local space: x = right when seen from the highway, z = towards the highway. Meters. After photos of both sides. */
 export const GATE = {
-  block: { x0: -7.5, x1: -4.6, depth: 1.3, height: 7.6 },
-  booth: { x0: -1.2, x1: 1.2, depth: 2.4, height: 4.4 },
-  pillar: { x0: 4.9, x1: 5.9, depth: 1.5, height: 8.3 },
-  pier: { x0: 7.1, x1: 7.7, depth: 0.7, height: 3.5 },
-  beam: { x0: -6.8, x1: 7.2, z0: -1.2, z1: 1.5, y0: 6.1, y1: 6.8 },
+  block: { x0: -11, x1: -7.2, z0: -1.4, z1: 1.4, height: 9.1 },    // wide, with the name and the emblem
+  column: { x0: -0.35, x1: 0.35, z0: -0.35, z1: 0.35, height: 6.9 },
+  post: { x0: -0.55, x1: 0.55, z0: 0.35, z1: 1.05, height: 3.4 },      // "Main Gate", on the side of the highway
+  tower: { x0: 7.3, x1: 8.2, z0: -1.4, z1: 1.4, height: 9.4 },
+  room: { x0: 8.7, x1: 10.7, z0: -1.4, z1: 0.35, height: 3 },      // of the guard
+  beam: { x0: -9.4, x1: 9.5, z0: -2.1, z1: 2.6, y0: 6.9, y1: 8.05 },
   wall: { depth: 0.35, height: 2.05 },
-  leafHeight: 3.2,
+  leafHeight: 3.4,
 };
 
 /** Decorative wing walls on both sides of Main Gate, in world meters (Apr 2025 Street View). */
 export const MAIN_GATE_WINGS: { side: 'west' | 'east'; end: Pt; panels: number }[] = [
-  { side: 'west', end: [-247.8, 207.2], panels: 6 },
+  { side: 'west', end: [-246.3, 205.2], panels: 6 },
   { side: 'east', end: [-197.8, 234.8], panels: 6 },
 ];
 
-/** Gate leaves, all standing open towards the campus. x = hinge. */
-export const LEAVES = [
-  { x: GATE.block.x1 + 0.08, length: 1.65 },
-  { x: GATE.booth.x0 - 0.08, length: 1.65 },
-  { x: GATE.booth.x1 + 0.08, length: 1.8 },
-  { x: GATE.pillar.x0 - 0.08, length: 1.8 },
-  { x: GATE.pier.x0 - 0.05, length: 1.1 },
+/** Gate leaves. x = hinge. Those of the lane beside the block stand open towards the campus; the other lane is closed, dir = where its leaves reach. */
+export const LEAVES: { x: number; length: number; dir?: 1 | -1 }[] = [
+  { x: GATE.block.x1 + 0.08, length: 3.3 }, { x: GATE.column.x0 - 0.08, length: 3.3 },
+  { x: GATE.column.x1 + 0.04, length: 3.42, dir: 1 }, { x: GATE.tower.x0 - 0.04, length: 3.42, dir: -1 },
 ];
 
 export interface GatePose { at: Pt; angle: number }
@@ -52,15 +50,15 @@ export function mainGateObstacles(map: GameMap): { ring: Pt[]; height: number }[
     height,
     ring: ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as Pt[]).map(([x, z]) => gateToWorld(pose, x, z)),
   });
-  const { block, booth, pillar, pier, wall } = GATE;
+  const { block, column, post, tower, room, wall } = GATE;
   const wing = (a: Pt, b: Pt) => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const nx = ((b[1] - a[1]) / len) * (wall.depth / 2), nz = (-(b[0] - a[0]) / len) * (wall.depth / 2);
     return { height: wall.height, ring: [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]] as Pt[] };
   };
   return [
-    ...[block, booth, pillar, pier].map((b) => box(b.x0, b.x1, -b.depth / 2, b.depth / 2, b.height)),
-    ...MAIN_GATE_WINGS.map((w) => wing(gateToWorld(pose, w.side === 'west' ? block.x0 : pier.x1, 0), w.end)),
-    ...LEAVES.map((l) => box(l.x - 0.04, l.x + 0.04, -l.length, 0, 0)), // height 0: see-through for the camera
+    ...[block, column, post, tower, room].map((b) => box(b.x0, b.x1, b.z0, b.z1, b.height)),
+    ...MAIN_GATE_WINGS.map((w) => wing(gateToWorld(pose, w.side === 'west' ? block.x0 : room.x1, 0), w.end)),
+    ...LEAVES.map((l) => (l.dir ? box(Math.min(l.x, l.x + l.dir * l.length), Math.max(l.x, l.x + l.dir * l.length), -0.04, 0.04, 0) : box(l.x - 0.04, l.x + 0.04, -l.length, 0, 0))), // height 0: see-through for the camera
   ];
 }

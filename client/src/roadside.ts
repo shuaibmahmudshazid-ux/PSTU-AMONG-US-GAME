@@ -4,7 +4,7 @@ import {
   BOLLARDS, BUST, FENCES, FLOWER_RING, FOUNTAIN, MAILBOX, PLANTERS, PLAQUE, POLES, STATUE,
 } from '../../shared/roadside.ts';
 import { canvasTexture } from './textures.ts';
-import { campusEnvMap, getGatePbrKit } from './pbr.ts';
+import { campusEnvMap, getGatePbrKit, polished } from './pbr.ts';
 import { BushBatch } from './trees.ts';
 import { besideRoads, type RoadShape } from '../../shared/roads.ts';
 
@@ -259,14 +259,11 @@ export function createRoadside(roads: Map<string, RoadShape>): THREE.Group {
     });
   }
   // Open steel gate to the teachers' lane, and flowers at the foot of the wall
-  for (let k = 0; k < 9; k++) box([-203.2 + k * 0.17, 138], 0.03, 0.1, 1.6, 0.03, STEEL);
-  for (const y of [0.15, 0.9, 1.55]) box([-202.5, 138], 1.5, y, y + 0.05, 0.05, STEEL);
+  for (let k = 0; k < 9; k++) box([-202 + k * 0.17, 138], 0.03, 0.1, 1.6, 0.03, STEEL);
+  for (const y of [0.15, 0.9, 1.55]) box([-201.3, 138], 1.5, y, y + 0.05, 0.05, STEEL);
   flowers(-204, -203, 95, 125, 34, [0xc9286e, 0xd84a92, 0xc9286e]);
 
-  // Pavement on the lake side, with green and white posts
-  for (const [a, b] of [[[-223.8, 188], [-219, 140]]] as [Pt, Pt][]) {
-    box([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 1.1, 0, 0.07, Math.hypot(b[0] - a[0], b[1] - a[1]), 0xc9c4b6, Math.atan2(b[0] - a[0], b[1] - a[1]));
-  }
+  // Green and white posts on the lake side
   for (const p of BOLLARDS) { drum(p, 0.11, 0.11, 0, 0.8, 0x1f6b45, 8); drum(p, 0.115, 0.115, 0.5, 0.65, 0xf4f4ee, 8); }
 
   // Power line
@@ -345,6 +342,7 @@ export function createRoadside(roads: Map<string, RoadShape>): THREE.Group {
     envMap.mapping = THREE.EquirectangularReflectionMapping;
     const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, metalness: 0.92, roughness: 0.14, envMap, envMapIntensity: 1.35 });
     const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x8b9298, metalness: 0.88, roughness: 0.22, envMap, envMapIntensity: 1.1 });
+    polished.push({ material: chromeMat, day: 0.14, shine: 1.35 }, { material: darkSteelMat, day: 0.22, shine: 1.1 });
 
     // 1. Two-tier stepped terracotta red-brick platform
     const brickMat = new THREE.MeshLambertMaterial({ color: 0x9c4a35 });
