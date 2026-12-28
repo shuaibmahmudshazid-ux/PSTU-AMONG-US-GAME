@@ -13,7 +13,7 @@ export const FRONT: Pt[] = [[-6.6, 0], [-6.6, 4.7], [-3.2, 3.3], [-3.2, 3.8], [-
 export const CANOPY: Pt[] = [[-4.1, 3.4], [-4.1, 4.5], [1.9, 6.6], [3.5, 6.1], [3.9, 3.4]];
 export const PIERS: Pt[] = [[-3.5, 4.1], [3.4, 4.1]];
 export const PATH: Pt[] = [[-4.6, 13.6], [-3, 4.4], [3, 4.4], [4.6, 14.6]];
-export const POTS: Pt[] = [[-182, -91.6], [-183.2, -80.6]];
+export const POTS: Pt[] = [[-182, -91.6], [-182.4, -80.6]];
 
 const box = ([u, v]: Pt, r: number): Pt[] => ([[u - r, v - r], [u + r, v - r], [u + r, v + r], [u - r, v + r]] as Pt[]).map(onLibrary);
 export function libraryObstacles(): Obstacle[] {

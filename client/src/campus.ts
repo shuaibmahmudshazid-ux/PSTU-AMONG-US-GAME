@@ -7,11 +7,12 @@ import { Painter } from './paint.ts';
 import { campusEnvMap, getGatePbrKit } from './pbr.ts';
 import { canvasTexture, pstuLogoTexture } from './textures.ts';
 import { BushBatch } from './trees.ts';
+import { besideRoads, type RoadShape } from '../../shared/roads.ts';
 
 const WHITE = 0xf0eee6, STEEL = 0xaeb4b5;
 
 /** Walls, benches, lamps, goals, buses and gardens seen on Street View away from the main road. */
-export function createCampusDetails(): THREE.Group {
+export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group {
   const group = new THREE.Group(), p = new Painter();
   let seed = 23;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -465,12 +466,13 @@ export function createCampusDetails(): THREE.Group {
       bushes.bush(x, 0.78, z, 0.15, [0xf0a020, 0xf0c93a, 0xd8352c][i % 3], 2);
     }
   }
-  /** Clipped or leafy hedge along a line. */
+  const beside = besideRoads(roads);
+  /** Clipped or leafy hedge along a line; it gives way to roads. */
   const hedge = (a: Pt, b: Pt, colors: number[], size: number) => {
     const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / (size * 1.1));
     for (let k = 0; k <= n; k++) {
-      const x = a[0] + ((b[0] - a[0]) * k) / n, z = a[1] + ((b[1] - a[1]) * k) / n;
-      bushes.bush(x, size * 0.65, z, size * (0.85 + rnd() * 0.3), colors[Math.floor(rnd() * colors.length)], 4);
+      const at = beside([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], size * 1.2), big = size * (0.85 + rnd() * 0.3), color = colors[Math.floor(rnd() * colors.length)];
+      if (at) bushes.bush(at[0], size * 0.65, at[1], big, color, 4);
     }
   };
   const croton = [0x5f7a2a, 0x8a7a2a, 0xb08a2c, 0x4c6f2c, 0x9a4a2a];

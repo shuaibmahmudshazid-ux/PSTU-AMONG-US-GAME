@@ -138,14 +138,12 @@ export function createHealthCentre(): THREE.Group {
   white(-2.45, -1.95, 0.78, 0.92, 0.02, 0.44);
   steel(-2.22, -2.18, 0.02, 0.78, 0.22, 0.26);
 
-  // Climbing bougainvillea vine curving up along the left porch pillar (Photo 1 & 2!)
-  const vineBase = new THREE.Vector3(-4.2, 0, 0.4).applyEuler(root.rotation).add(root.position);
-  for (let i = 0; i < 6; i++) {
-    const t = i / 5;
-    const localP = new THREE.Vector3(-4.2 + t * 2.8, 0.35 + t * 3.1, 0.45 + t * 1.45).applyEuler(root.rotation).add(root.position);
-    bushes.bush(localP.x, localP.y, localP.z, 0.32 + (i > 3 ? 0.12 : 0), i % 3 === 2 ? 0xd63674 : 0x3b7c2c, 4);
+  // Climbing bougainvillea vine up the outer side of the left porch pillar (Photo 1 & 2!), clear of the wall and the window
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8;
+    const localP = new THREE.Vector3(px0 - 0.24, 0.25 + t * 2.45, 2.38 + Math.sin(i * 2.1) * 0.12).applyEuler(root.rotation).add(root.position);
+    bushes.bush(localP.x, localP.y, localP.z, 0.3 - t * 0.06, i % 3 === 2 ? 0xd63674 : 0x3b7c2c, 4);
   }
-  void vineBase;
 
   // =========================================================================
   // 2. CRISP WHITE 2-STORY UPPER MEDICAL BLOCK RISING BEHIND (y = 4.05..10.4 m, Photo 1 & 2!)

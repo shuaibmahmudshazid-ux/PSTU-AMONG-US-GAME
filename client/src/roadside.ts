@@ -6,6 +6,7 @@ import {
 import { canvasTexture } from './textures.ts';
 import { campusEnvMap, getGatePbrKit } from './pbr.ts';
 import { BushBatch } from './trees.ts';
+import { besideRoads, type RoadShape } from '../../shared/roads.ts';
 
 const BRICK = 0x9c4a35, STEEL = 0xaeb4b5, CONCRETE = 0xa7a39a, WHITE = 0xece9e0;
 const BANGLA = '"Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", sans-serif';
@@ -194,7 +195,7 @@ function graffitiPanelTexture(index: number): THREE.CanvasTexture {
 }
 
 /** Walls, power line, fountain, statue and flower beds along the main road. */
-export function createRoadside(): THREE.Group {
+export function createRoadside(roads: Map<string, RoadShape>): THREE.Group {
   const group = new THREE.Group();
   const pos: number[] = [], color: number[] = [], m = new THREE.Matrix4();
   const paint = (g: THREE.BufferGeometry, hex: number) => {
@@ -206,15 +207,16 @@ export function createRoadside(): THREE.Group {
   const drum = (at: Pt, r0: number, r1: number, y0: number, y1: number, hex: number, sides = 16) =>
     paint(new THREE.CylinderGeometry(r1, r0, y1 - y0, sides).translate(at[0], (y0 + y1) / 2, at[1]), hex);
 
-  const bushes = new BushBatch();
+  const bushes = new BushBatch(), beside = besideRoads(roads);
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const PETALS = [0xd8352c, 0xe8b820, 0xd84a92, 0xf08a24, 0xf4f0e0];
   const flowers = (x0: number, x1: number, z0: number, z1: number, n: number, petals = PETALS) => {
     for (let i = 0; i < n; i++) {
-      const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0), h = 0.24 + rnd() * 0.28;
-      bushes.bush(x, h * 0.65, z, 0.28, 0x3b7a2c, 3);
-      bushes.bush(x, h + 0.14, z, 0.14, petals[Math.floor(rnd() * petals.length)], 2);
+      const at = beside([x0 + rnd() * (x1 - x0), z0 + rnd() * (z1 - z0)], 0.3), h = 0.24 + rnd() * 0.28, petal = petals[Math.floor(rnd() * petals.length)];
+      if (!at) continue;
+      bushes.bush(at[0], h * 0.65, at[1], 0.28, 0x3b7a2c, 3);
+      bushes.bush(at[0], h + 0.14, at[1], 0.14, petal, 2);
     }
   };
   const pot = ([x, z]: Pt, plant = 0x3d7c30) => {
@@ -262,7 +264,7 @@ export function createRoadside(): THREE.Group {
   flowers(-204, -203, 95, 125, 34, [0xc9286e, 0xd84a92, 0xc9286e]);
 
   // Pavement on the lake side, with green and white posts
-  for (const [a, b] of [[[-223.8, 188], [-219, 140]], [[-215.5, 127], [-214.6, 120]]] as [Pt, Pt][]) {
+  for (const [a, b] of [[[-223.8, 188], [-219, 140]]] as [Pt, Pt][]) {
     box([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 1.1, 0, 0.07, Math.hypot(b[0] - a[0], b[1] - a[1]), 0xc9c4b6, Math.atan2(b[0] - a[0], b[1] - a[1]));
   }
   for (const p of BOLLARDS) { drum(p, 0.11, 0.11, 0, 0.8, 0x1f6b45, 8); drum(p, 0.115, 0.115, 0.5, 0.65, 0xf4f4ee, 8); }
@@ -471,8 +473,8 @@ export function createRoadside(): THREE.Group {
   const hedge = (a: Pt, b: Pt) => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.round(len / 0.7));
     for (let k = 0; k <= n; k++) {
-      const t = k / n;
-      bushes.bush(a[0] + (b[0] - a[0]) * t, 0.42, a[1] + (b[1] - a[1]) * t, 0.48, k % 2 ? 0x4c8832 : 0x629a3a, 4);
+      const t = k / n, at = beside([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], 0.55);
+      if (at) bushes.bush(at[0], 0.42, at[1], 0.48, k % 2 ? 0x4c8832 : 0x629a3a, 4);
     }
   };
   hedge([-204.7, 21], [-203.2, 3.8]); hedge([-205.2, 3.6], [-203.4, 3.6]); hedge([-225, 21], [-204.7, 21]);

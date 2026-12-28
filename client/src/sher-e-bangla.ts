@@ -114,6 +114,8 @@ export function createSherEBanglaHall(): THREE.Group {
       .forEach(([u, v], face) => {
         for (let i = face * 4; i < face * 4 + 4; i++) uv.setXY(i, uv.getX(i) * u, uv.getY(i) * v);
       });
+    // The facade material multiplies its texture by this colour; without it the walls are black
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(uv.count * 3).fill(1), 3));
     target.push(g);
   };
 

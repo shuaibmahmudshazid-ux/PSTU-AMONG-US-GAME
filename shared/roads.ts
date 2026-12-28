@@ -55,10 +55,10 @@ export function shapeRoads(map: GameMap, world: CollisionWorld): Map<string, Roa
   return shapes;
 }
 
-/** Trees that would stand on a widened road move out to its edge; where there is no room they are left out. */
-export function clearRoads(trees: Tree[], shapes: Map<string, RoadShape>, world: CollisionWorld): Tree[] {
-  const GAP = 0.8, all = [...shapes.values()];
-  const inTheWay = ([x, z]: Pt, gap: number) => {
+/** Finds out whether something stands on a widened road or closer than `gap` to it, and how far it has to move to its edge. */
+function inTheWayOf(shapes: Map<string, RoadShape>) {
+  const all = [...shapes.values()];
+  return ([x, z]: Pt, gap: number) => {
     for (const { line, left, right } of all) for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i];
       if (Math.abs(x - a[0]) > 12 || Math.abs(z - a[1]) > 12) continue;
@@ -69,6 +69,24 @@ export function clearRoads(trees: Tree[], shapes: Map<string, RoadShape>, world:
     }
     return null;
   };
+}
+
+/** For bushes: the nearest place at least `gap` beside the widened roads, or null where there is none. */
+export function besideRoads(shapes: Map<string, RoadShape>) {
+  const inTheWay = inTheWayOf(shapes);
+  return (at: Pt, gap: number): Pt | null => {
+    for (let i = 0; i < 4; i++) { // where roads meet, leaving one can lead onto another
+      const hit = inTheWay(at, gap);
+      if (!hit) return at;
+      at = [at[0] - hit.dz * hit.out, at[1] + hit.dx * hit.out];
+    }
+    return inTheWay(at, gap - 0.1) ? null : at;
+  };
+}
+
+/** Trees that would stand on a widened road move out to its edge; where there is no room they are left out. */
+export function clearRoads(trees: Tree[], shapes: Map<string, RoadShape>, world: CollisionWorld): Tree[] {
+  const GAP = 0.8, inTheWay = inTheWayOf(shapes);
   return trees.flatMap((t) => {
     const hit = inTheWay(t.at, GAP);
     if (!hit) return [t];

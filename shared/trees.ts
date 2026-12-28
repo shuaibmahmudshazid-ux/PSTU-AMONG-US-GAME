@@ -1,7 +1,8 @@
 // Where every tree stands. Shared, because trunks stop players and so must be the same for everyone.
 import type { CollisionWorld } from './collision.ts';
-import { pointInRing } from './collision.ts';
-import type { GameMap, Pt, TreeKind } from './map.ts';
+import { distToSegment, pointInRing } from './collision.ts';
+import { buildingHeight, type GameMap, type Pt, type TreeKind } from './map.ts';
+import { besideRoads, type RoadShape } from './roads.ts';
 
 /** late: added by hand after the others, and drawn after them, so that no other tree changes its look. */
 export interface Tree { at: Pt; kind: TreeKind; scale: number; late?: boolean }
@@ -71,4 +72,44 @@ export function plantTrees(map: GameMap, world: CollisionWorld): Tree[] {
     if (ahead > -4 && ahead < deep && aside > -left && aside < right) t.scale *= size;
   }
   return trees;
+}
+
+/** How far the leaves reach from the trunk, and how high the lowest hang, at scale 1 (the shapes are in client/src/trees.ts). */
+const CROWN: Record<TreeKind, { reach: number; low: number }> = {
+  tree: { reach: 4.5, low: 1.7 }, avenue: { reach: 4.8, low: 4.5 }, painted: { reach: 3.3, low: 5.5 }, palm: { reach: 3.3, low: 5.5 }, banana: { reach: 2.3, low: 1 }, debdaru: { reach: 1.85, low: 0.6 },
+};
+const TOUCH = 0.45; // tips of leaves may go this far into a wall
+const BLOCK = 90;   // squares of client/src/trees.ts: a tree that changed its square would change the looks of others
+
+/** Trees whose leaves would grow into a building step away from it; where there is too little room they are smaller. */
+export function clearWalls(trees: Tree[], map: GameMap, shapes: Map<string, RoadShape>, world: CollisionWorld): Tree[] {
+  const walls = [...map.buildings.map((b) => ({ rings: [b.outer, ...b.holes], height: buildingHeight(b) })), ...map.houses.map((h) => ({ rings: [h.ring], height: h.h }))].map((w) => {
+    const xs = w.rings[0].map((p) => p[0]), zs = w.rings[0].map((p) => p[1]);
+    return { ...w, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] };
+  });
+  const beside = besideRoads(shapes), now = trees.slice(), square = (v: number) => Math.floor(v / BLOCK);
+  trees.forEach((t, n) => {
+    const { reach, low } = CROWN[t.kind], [x0, z0] = t.at, wide = reach * t.scale, far = wide + 4;
+    const near: [Pt, Pt][] = [];
+    for (const { rings, height, box } of walls) {
+      if (height <= low * t.scale || x0 < box[0] - far || x0 > box[2] + far || z0 < box[1] - far || z0 > box[3] + far) continue;
+      for (const ring of rings) ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]; if (distToSegment(x0, z0, a, b) < far) near.push([a, b]); });
+    }
+    if (!near.length) return;
+    const room = (x: number, z: number) => { let d = far; for (const [a, b] of near) d = Math.min(d, distToSegment(x, z, a, b)); return d; };
+    const need = wide - TOUCH;
+    let best = room(x0, z0), at = t.at;
+    if (best >= need) return;
+    const others = now.filter((o, k) => k !== n && Math.abs(o.at[0] - x0) < 6 && Math.abs(o.at[1] - z0) < 6);
+    for (let r = 0.25; r <= 4 && best < need; r += 0.25) for (let i = 0; i < 24; i++) {
+      const p: Pt = [x0 + Math.cos((i / 12) * Math.PI) * r, z0 + Math.sin((i / 12) * Math.PI) * r], free = room(p[0], p[1]);
+      if (free <= best + 0.05 || square(p[0]) !== square(x0) || square(p[1]) !== square(z0)) continue;
+      if (!world.isFree(...p) || world.onRoad(...p, 0.3)) continue;
+      if (others.some((o) => Math.hypot(o.at[0] - p[0], o.at[1] - p[1]) < Math.min(2, Math.hypot(o.at[0] - x0, o.at[1] - z0)))) continue;
+      if (map.areas.some((a) => pointInRing(...p, a.ring)) || beside(p, 0.8) !== p) continue;
+      best = free; at = p;
+    }
+    if (at !== t.at || best < need) now[n] = { ...t, at, scale: Math.max(t.scale * 0.6, Math.min(t.scale, (best + TOUCH) / reach)) };
+  });
+  return now;
 }

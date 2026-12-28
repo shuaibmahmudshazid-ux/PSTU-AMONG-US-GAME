@@ -171,7 +171,7 @@ function addBuildings(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
   );
 }
 
-function addLandmarks(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
+function addLandmarks(scene: THREE.Scene, map: GameMap, maxAnisotropy: number, roads: Map<string, RoadShape>) {
   const mainGate = createMainGate(map, maxAnisotropy);
   if (mainGate) scene.add(mainGate);
   const admin = createAdminBuilding(map, maxAnisotropy);
@@ -180,7 +180,7 @@ function addLandmarks(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
   if (firstGate) scene.add(firstGate);
   const minar = createShahidMinar(map);
   if (minar) scene.add(minar);
-  scene.add(createRoadside(), createCampusDetails(), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBazaar(map));
+  scene.add(createRoadside(roads), createCampusDetails(roads), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBazaar(map));
 }
 
 export function buildScene(map: GameMap, maxAnisotropy: number, roads: Map<string, RoadShape>): THREE.Scene {
@@ -193,7 +193,7 @@ export function buildScene(map: GameMap, maxAnisotropy: number, roads: Map<strin
   sun.position.copy(SUN);
   scene.add(sun, sun.target);
   addBuildings(scene, map, maxAnisotropy);
-  addLandmarks(scene, map, maxAnisotropy);
+  addLandmarks(scene, map, maxAnisotropy, roads);
   const bridges = [createBridge(), createCementBridges()];
   scene.add(...bridges);
   scene.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.castShadow = o.receiveShadow = true; });
