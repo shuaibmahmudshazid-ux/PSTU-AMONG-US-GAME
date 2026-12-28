@@ -1,6 +1,6 @@
 import { BRIDGE_ROAD, onBridge } from '../../shared/bridge.ts';
 import { CEMENT_BRIDGES, CEMENT_BRIDGE_ROADS, onCementBridge } from '../../shared/pirtola-bridge.ts';
-import { distToSegment } from '../../shared/collision.ts';
+import { distToSegment, pointInRing } from '../../shared/collision.ts';
 import * as THREE from 'three';
 import type { GameMap, Pt } from '../../shared/map.ts';
 import { canvasTexture } from './textures.ts';
@@ -220,8 +220,47 @@ function safeInset(ring: Pt[], want: number): Pt[] {
   });
 }
 
+/**
+ * For solid things that reach below y = 0 inside a pond. The ground is painted flat over all solid things, so its colour
+ * would cover their lower part; "transparent" (they are not) puts them after it, and before the water.
+ */
+export function afterGround<T extends THREE.Mesh>(mesh: T): T {
+  Object.assign(mesh.material as THREE.Material, { transparent: true, forceSinglePass: true });
+  mesh.renderOrder = -8;
+  return mesh;
+}
+
+/** Heights of the bank: halfway down, and where it goes on below the surface. */
+export const BANK_MID = WATER_Y * 0.62;
+const midY = BANK_MID, shoreY = WATER_Y * 1.24;
+
+/** Edge of every pond (y = 0) and, corner by corner, the foot of its bank (y = shoreY). */
+export function pondRims(map: GameMap) {
+  return map.water.map((w) => {
+    const rim = oriented(w.ring, true), xs = rim.map((p) => p[0]), zs = rim.map((p) => p[1]); // clockwise
+    const isNarrow = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) < 14 || w.id === 'w367351090';
+    return { rim, isNarrow, shore: safeInset(rim, isNarrow ? 0.95 : 1.55) };
+  });
+}
+
+/** What is buried in the earth would show through the ground after afterGround(): it ends at the surface or at the bank instead. */
+export function trimBuried(map: GameMap, mesh: THREE.Mesh) {
+  const p = mesh.geometry.attributes.position, ponds = pondRims(map);
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) >= 0) continue;
+    const x = p.getX(i), z = p.getZ(i), pond = ponds.find(({ rim }) => pointInRing(x, z, rim));
+    let bank = 0;
+    if (pond) { // the slope of buildPonds(): rim, middle, foot, bed
+      const out = Math.min(...pond.rim.map((a, k) => distToSegment(x, z, a, pond.rim[(k + 1) % pond.rim.length]))), foot = pond.isNarrow ? 0.95 : 1.55, bed = pond.isNarrow ? 2.15 : 4;
+      bank = out < foot / 2 ? (midY * out) / (foot / 2) : out < foot ? midY + ((shoreY - midY) * (out - foot / 2)) / (foot / 2)
+        : shoreY + (WATER_Y - (pond.isNarrow ? 1.17 : 2.07) - shoreY) * Math.min(1, (out - foot) / (bed - foot));
+    }
+    p.setY(i, Math.max(p.getY(i), bank));
+  }
+}
+
 /** Builds 3D sunken pond & canal basins (grassy rim -> wet muddy slope -> deep underwater bed) plus depth-tagged water geometry. */
-function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; water: THREE.Mesh } {
+function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; banks: THREE.Mesh; water: THREE.Mesh } {
   const bPos: number[] = [], bCol: number[] = [], bUv: number[] = [], bIdx: number[] = [];
   const wPos: number[] = [], wDepth: number[] = [], wIdx: number[] = [];
   const cRim = new THREE.Color(0x7c974f), cSlope = new THREE.Color(0x6d5a3b), cWet = new THREE.Color(0x463d2b), cBed = new THREE.Color(0x16241c);
@@ -235,20 +274,15 @@ function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; water: TH
     return wPos.length / 3 - 1;
   };
 
-  for (const w of map.water) {
-    const ring0 = oriented(w.ring, true); // CW rim at y = 0
-    const xs = ring0.map((p) => p[0]), zs = ring0.map((p) => p[1]);
-    const minSpan = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
-    const isNarrow = minSpan < 14 || w.id === 'w367351090';
-    const deepY = isNarrow ? -1.75 : -2.65;
-    const ring1 = safeInset(ring0, isNarrow ? 0.95 : 1.55); // muddy waterline shore at y = -0.72
+  for (const { rim: ring0, shore: ring1, isNarrow } of pondRims(map)) {
+    const deepY = WATER_Y - (isNarrow ? 1.17 : 2.07);
     const ring2 = safeInset(ring0, isNarrow ? 2.15 : 4.0);  // deep pond bed edge at y = deepY
     const n = ring0.length;
 
-    // 1. Sloped 3D pond bank: rim (0) -> mid-bank (-0.36) -> wet shore (-0.72) -> deep bed (deepY)
+    // 1. Sloped 3D pond bank: rim (0) -> mid-bank -> wet shore -> deep bed (deepY)
     const r0 = ring0.map(([x, z]) => pushB(x, 0, z, cRim));
-    const rMid = ring0.map(([x, z], i) => pushB((x + ring1[i][0]) * 0.5, -0.36, (z + ring1[i][1]) * 0.5, cSlope));
-    const r1 = ring1.map(([x, z]) => pushB(x, -0.72, z, cWet));
+    const rMid = ring0.map(([x, z], i) => pushB((x + ring1[i][0]) * 0.5, midY, (z + ring1[i][1]) * 0.5, cSlope));
+    const r1 = ring1.map(([x, z]) => pushB(x, shoreY, z, cWet));
     const r2 = ring2.map(([x, z]) => pushB(x, deepY, z, cBed));
 
     const band = (top: number[], bot: number[]) => {
@@ -265,8 +299,11 @@ function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; water: TH
     for (const p of bedV) pushB(p.x, deepY, -p.y, cBed);
     for (const t of THREE.ShapeUtils.triangulateShape(bedV, [])) bIdx.push(bedBase + t[0], bedBase + t[1], bedBase + t[2]);
 
-    // 2. Water surface at y = -0.42 with smooth shore-to-center depth gradient
-    const wr0 = ring0.map(([x, z]) => pushW(x, z, 0));
+    // 2. Water surface with smooth shore-to-center depth gradient
+    // It starts where the bank dips into it (or a hair behind). From the rim on, it would lie inside the earth and shine
+    // through the grass in front of the pond, because the ground hides nothing.
+    const dip = 0.5 + 0.5 * ((WATER_Y - midY) / (shoreY - midY)) - 0.01;
+    const wr0 = ring0.map(([x, z], i) => pushW(x + (ring1[i][0] - x) * dip, z + (ring1[i][1] - z) * dip, 0.35 * dip));
     const wr1 = ring1.map(([x, z]) => pushW(x, z, 0.35));
     const wr2 = ring2.map(([x, z]) => pushW(x, z, 1.0));
     const wBand = (a: number[], b: number[]) => {
@@ -308,7 +345,13 @@ function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; water: TH
       .replace('#include <common>', '#include <common>\nvarying vec3 vBasinW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBasinW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec3 vBasinW;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec3 vBasinW;\nfloat wet;')
+      // Mud just above the water is wet: darker and shinier, with an uneven upper edge.
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float soak = 0.2 + 0.05 * sin(vBasinW.x * 1.9 + sin(vBasinW.z * 2.3)) + 0.04 * sin(vBasinW.z * 3.7 + vBasinW.x * 2.9) + 0.025 * sin((vBasinW.x - vBasinW.z) * 9.0);
+        wet = 1.0 - smoothstep(soak * 0.55, soak * 1.35, vBasinW.y - (${WATER_Y.toFixed(2)}));
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.34, 0.33, 0.36), wet);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, wet);')
       .replace('#include <dithering_fragment>', `
         if (vBasinW.y < ${WATER_Y.toFixed(2)}) {
           float sub = clamp((${WATER_Y.toFixed(2)} - vBasinW.y) * 0.9, 0.0, 1.0);
@@ -325,6 +368,12 @@ function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; water: TH
   const basin = new THREE.Mesh(bGeo, basinMat);
   basin.renderOrder = -16;
   basin.receiveShadow = true;
+  // The ground is painted flat over everything solid, the banks too. So their upper side is painted again after it;
+  // the first one still hides the water behind the edge of the pond that is closest to the camera.
+  const bankMat = Object.assign(basinMat.clone(), { onBeforeCompile: basinMat.onBeforeCompile, customProgramCacheKey: basinMat.customProgramCacheKey, side: THREE.FrontSide, transparent: true });
+  const banks = new THREE.Mesh(bGeo, bankMat);
+  banks.renderOrder = -9;
+  banks.receiveShadow = true;
 
   const wGeo = new THREE.BufferGeometry();
   wGeo.setAttribute('position', new THREE.Float32BufferAttribute(wPos, 3));
@@ -333,7 +382,7 @@ function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; water: TH
   const water = new THREE.Mesh(wGeo, createWater());
   water.name = 'campus-water';
   water.renderOrder = 1; // renders after opaque bridges/piles/banks so underwater piers & sloped mud show through
-  return { basin, water };
+  return { basin, banks, water };
 }
 
 function createWater(): THREE.ShaderMaterial {
@@ -582,11 +631,11 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
   }, aniso, 0.92, 0.05);
 
   const flat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
-  const { basin, water } = buildPonds(map, aniso);
+  const { basin, banks, water } = buildPonds(map, aniso);
 
   scene.add(
     grass.mesh(grassMap, -20), dirt.mesh(dirtMap, -19), tiles.mesh(tileMap, -18), bank.mesh(dirtMap, -17),
-    basin, shoulder.mesh(dirtMap, -15), contact.mesh(flat, -10), water,
+    basin, banks, shoulder.mesh(dirtMap, -15), contact.mesh(flat, -10), water,
   );
   const roadMeshes = [
     roadLayers.earth.mesh(earthMat, -14),

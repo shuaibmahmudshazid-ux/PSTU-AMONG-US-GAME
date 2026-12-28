@@ -155,7 +155,7 @@ function finalizeDataTex(c: HTMLCanvasElement, aniso = 8): THREE.CanvasTexture {
 let envMapCache: THREE.CanvasTexture | undefined;
 let envCanvasCache: HTMLCanvasElement | undefined;
 
-function paintEnvCanvas(c: HTMLCanvasElement, mode: 'day' | 'sunset' | 'night') {
+function paintEnvCanvas(c: HTMLCanvasElement, mode: 'sunrise' | 'day' | 'sunset' | 'night') {
   const g = c.getContext('2d')!;
   const grad = g.createLinearGradient(0, 0, 0, 256);
   if (mode === 'night') {
@@ -180,6 +180,22 @@ function paintEnvCanvas(c: HTMLCanvasElement, mode: 'day' | 'sunset' | 'night') 
     moon.addColorStop(1, '#6a94d400');
     g.fillStyle = moon;
     g.fillRect(148, 36, 64, 64);
+    return;
+  }
+  if (mode === 'sunrise') {
+    grad.addColorStop(0.0, '#3c5684');
+    grad.addColorStop(0.32, '#7f9cc4');
+    grad.addColorStop(0.48, '#ccd6e6');
+    grad.addColorStop(0.53, '#2c343a');
+    grad.addColorStop(1.0, '#1a1e22');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 512, 256);
+    const glow = g.createRadialGradient(305, 112, 5, 305, 112, 64);
+    glow.addColorStop(0, '#fff0d8');
+    glow.addColorStop(0.3, '#ffcf9ecc');
+    glow.addColorStop(1, '#ffcf9e00');
+    g.fillStyle = glow;
+    g.fillRect(235, 42, 140, 140);
     return;
   }
   if (mode === 'sunset') {
@@ -232,7 +248,7 @@ function paintEnvCanvas(c: HTMLCanvasElement, mode: 'day' | 'sunset' | 'night') 
 }
 
 /** Repaints the shared reflection envMap for Day, Sunset, or Night (updates all PBR materials in <0.5ms!). */
-export function updateCampusEnvMap(mode: 'day' | 'sunset' | 'night') {
+export function updateCampusEnvMap(mode: 'sunrise' | 'day' | 'sunset' | 'night') {
   campusEnvMap();
   paintEnvCanvas(envCanvasCache!, mode);
   envMapCache!.needsUpdate = true;

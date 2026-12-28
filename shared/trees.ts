@@ -3,7 +3,8 @@ import type { CollisionWorld } from './collision.ts';
 import { pointInRing } from './collision.ts';
 import type { GameMap, Pt, TreeKind } from './map.ts';
 
-export interface Tree { at: Pt; kind: TreeKind; scale: number }
+/** late: added by hand after the others, and drawn after them, so that no other tree changes its look. */
+export interface Tree { at: Pt; kind: TreeKind; scale: number; late?: boolean }
 export const TRUNK: Record<TreeKind, number> = { tree: 0.24, avenue: 0.27, painted: 0.23, palm: 0.24, banana: 0.17, debdaru: 0.13 };
 
 export function random(seed: number) {
@@ -15,6 +16,11 @@ export function random(seed: number) {
   };
 }
 
+/** Paris Road, walking from First Gate: ordinary trees on the left, coconut palms on the right between road and pond. */
+const PARIS: { from: Pt; to: Pt; trees: number[]; palms: number[] } = {
+  from: [-354.25, 7.69], to: [-199.53, 28.35], // meters along the road
+  trees: [9, 20, 31, 42, 53, 64, 75, 86, 97, 108, 128, 140], palms: Array.from({ length: 23 }, (_, i) => 10 + i * 6),
+};
 const PALMS: Pt[] = [[-176.4, -96.2], [-175.2, -75.6]]; // beside the library front
 
 /** `world` must not hold any trunks yet. */
@@ -42,5 +48,19 @@ export function plantTrees(map: GameMap, world: CollisionWorld): Tree[] {
       }
     }
   }
+  // Last, so that all other trees keep their places and sizes.
+  const { from: [x0, z0], to: [x1, z1] } = PARIS, len = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / len, dz = (z1 - z0) / len;
+  // The map has palms on the left. They are taken out only now, because planting them decides where later trees stand.
+  const others = trees.filter(({ at: [x, z], kind }) => {
+    const along = (x - x0) * dx + (z - z0) * dz, right = (z - z0) * dx - (x - x0) * dz;
+    return kind !== 'palm' || along < 0 || along > len || right > 0 || right < -6;
+  });
+  trees.splice(0, trees.length, ...others);
+  const beside = (along: number, right: number, kind: TreeKind) => {
+    const x = x0 + dx * along - dz * right, z = z0 + dz * along + dx * right;
+    if (world.isFree(x, z) && !trees.some((t) => Math.hypot(t.at[0] - x, t.at[1] - z) < 3)) { add(x, z, kind); trees.at(-1)!.late = true; }
+  };
+  for (const s of PARIS.trees) beside(s, -3.2, 'tree');
+  for (const s of PARIS.palms) beside(s, 2.9, 'palm');
   return trees;
 }

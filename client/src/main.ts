@@ -9,6 +9,7 @@ import { MapView } from './minimap.ts';
 import { Trees } from './trees.ts';
 import { Labels } from './labels.ts';
 import { Grass } from './grass.ts';
+import { PondGrass } from './pond-grass.ts';
 import { clock, createSky, SUN } from './sky.ts';
 import { COLORS } from '../../shared/game.ts';
 import { Net } from './net.ts';
@@ -65,6 +66,7 @@ async function boot() {
   if (weatherSel) { weatherSel.value = env.weatherMode; weatherSel.onchange = () => env.setWeatherMode(weatherSel.value as WeatherMode); }
   await nextFrame();
   const trees = new Trees(scene, world.trees, touch ? 40 : 75); // less detail on phones
+  const pondGrass = new PondGrass(scene, map, world, touch ? 45 : 80);
   const grass = new Grass(scene, map, world, touch ? 1100 : 4200);
   let model = new PlayerModel(COLORS[0]);
   model.root.rotation.y = Math.PI; // face the campus
@@ -257,6 +259,7 @@ renderer.setAnimationLoop((now) => {
   env.update(camera, input.topView);
   trees.update(x, z, input.topView);
   grass.update(x, z, input.topView);
+  pondGrass.update(x, z, input.topView);
   updateShadow(x, z, input.topView);
   labels.update(camera, x, z, input.topView);
   wardrobe.update(renderer);

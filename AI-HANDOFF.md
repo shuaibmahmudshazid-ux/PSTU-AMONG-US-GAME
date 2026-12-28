@@ -110,9 +110,9 @@ Open one or two browsers at a time: four at once made the graphics card drop the
 - `match.ts` roles, kill, report, meeting, result. `tasks.ts` task boxes and list. `task-games.ts` the six small games
 - `voice.ts` WebRTC. `voice-ui.ts` its buttons. `clean-voice.ts` noise removal. `sound.ts` all effects and music. `sound-ui.ts` settings, full screen, when to play what
 - `input.ts` keyboard, mouse, touch, auto run. `lang.ts` Bangla and English. `places.ts` Bangla place names. `labels.ts`, `minimap.ts` (caches big map base layer; draws live friend dots/names in `tour` mode)
-- `pbr.ts` procedural FBM noise, normal/roughness/AO maps, foliage SSS, Fresnel rim helpers. `postfx.ts` `EffectComposer`, emissive bloom & ACES filmic tone mapping (dynamic day/night thresholds). `water-reflection.ts` real-time planar reflection target for campus water. `environment.ts` Day / Sunset / Night + Clear / Rain / Snowfall weather, always-on streetlamp bulbs/glows & night room windows
+- `pbr.ts` procedural FBM noise, normal/roughness/AO maps, foliage SSS, Fresnel rim helpers. `postfx.ts` `EffectComposer`, emissive bloom & ACES filmic tone mapping (dynamic day/night thresholds). `water-reflection.ts` real-time planar reflection target for campus water. `environment.ts` Sunrise (cool with a soft gold sun, 5:30) / Day / Sunset (warm) / Night + Clear / Rain / Snowfall weather, streetlamps and window lights (`resolveLamps()`: from 18:00 until 5:30, off by day) & night room windows
 - `world.ts` buildings and scene. `facades.ts` the look of each building (incl. rebuilt TSC south-east corner & night windows). `ground.ts` road surfaces (campus bitumen `pitch`, Paris Road `brick`, Pirtola Bridge to Hall Road `concrete`) + shader. `sky.ts`, `trees.ts` (lightweight alpha-tested leaf-card foliage), `grass.ts`, `campus.ts` (incl. rebuilt Obodan Chinho), `buses.ts` (detailed PSTU buses + rusty old buses), `sher-e-bangla.ts`, `roadside.ts` (Bushes/hedges + 7-panel graffiti wall), `bazaar.ts`, `bridge.ts`, `pirtola-bridge.ts`, `main-gate.ts`, `first-gate.ts`, `shahid-minar.ts` (blocking green cone trees removed)
-- **Newer landmark modules:** `admin-building.ts` (detailed Admin Building), `transport-section.ts` (east-side Bus Shed, 2-story Transportation Building, 2 rusty buses, octagonal planter), `health-centre.ts` (brick porch, 2-story white upper wing, circular solar table + steel benches)
+- **Newer landmark modules:** `admin-building.ts` (detailed Admin Building; porch with black pillars and a silver canopy, as the owner wants it), `transport-section.ts` (east-side Bus Shed, 2-story Transportation Building, 2 rusty buses, octagonal planter), `health-centre.ts` (brick porch, 2-story white upper wing, circular solar table + steel benches)
 - `player.ts`, `characters.ts`, `others.ts` own and other bodies. `zone-fence.ts` edge of the play area. `meeting-table.ts` red button
 
 *(Note: `client/src/quality.ts` was removed in commit `28d223c`, and the old leftover `client/src/avenue-landmarks.ts` was deleted earlier.)*
@@ -180,6 +180,9 @@ cd "E:\Among Us PSTU"; node tools/build-map.mjs; node tools/check-map.mjs
 
 - In a dev build the box at the top left shows the id of the nearest building; use it as the key in `map-overrides.json`.
 - The look of a building is chosen by `styleOf()` in `client/src/facades.ts`, its entrance and signs in `createDetails()`.
+- The water level of all ponds is `WATER_Y` in `client/src/water-reflection.ts` (1.15 m below the ground); banks and bed follow it. The piles of both bridges reach down to -3.2.
+- `client/src/pond-grass.ts` plants the long grass along all ponds. The ground is painted flat over everything solid, so whatever reaches below y = 0 in a pond needs `afterGround()`, and `trimBuried()` if a part of it is buried (`ground.ts`; the bridges use both).
+- Paris Road, walking from First Gate: 12 ordinary trees by hand (and one of the map) on the left (north), 23 coconut palms on the right by the pond. They are `PARIS` in `shared/trees.ts`, which also takes out the palms the map has on the left; all other trees keep their places.
 - The credit "© OpenStreetMap contributors" must stay visible.
 
 ## 10. Login
@@ -209,7 +212,7 @@ Working:
 - Core game: map, movement, rooms, roles, tasks, meetings, voting, voice with noise removal, sound and music, login, phone layout, full screen, back button, auto run, ID card first page (split into Game & Explore Campus sections).
 - **Explore Together (`tour`) mode:** full campus access, click-to-teleport, live peer positions on minimap & big map, text chat & voice chat.
 - **Visual & graphics upgrade:** procedural PBR (`pbr.ts`), normal/roughness/AO maps, soft directional shadows, foliage SSS, real-time planar water reflection (`water-reflection.ts`), water caustics, Fresnel rim light, volumetric fog, emissive bloom & ACES filmic tone mapping (`postfx.ts`).
-- **Environment & time/weather (`environment.ts`):** Day / Sunset / Night + Clear / Rain / Snowfall selectors in settings (`#sound-panel`), balanced night brightness with dark horizon beyond optical limit, always-on streetlamp bulbs/glows, and lit building room windows at night.
+- **Environment & time/weather (`environment.ts`):** Sunrise (cool with a soft gold sun, 5:30) / Day / Sunset (warm) / Night + Clear / Rain / Snowfall selectors in settings (`#sound-panel`), balanced night brightness with dark horizon beyond optical limit, streetlamps and window lights (`resolveLamps()`: from 18:00 until 5:30, off by day), and lit building room windows at night.
 - **Rebuilt PSTU landmarks & flora:** leaf-card trees & bushes, Obodan Chinho, Admin Building, Transport Section (east-side Bus Shed, Transportation Building, 2 rusty old buses, octagonal planter; dark MPV removed), Health Care Centre (brick porch, white upper wing, circular solar table + benches), TSC south-east corner, 7-panel graffiti wall, Shahid Minar front trees removed, and road surfaces updated (main campus `pitch`, Paris Road `brick`, Pirtola Bridge to Hall Road `concrete`).
 
 Recent commits:

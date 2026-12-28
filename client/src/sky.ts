@@ -8,6 +8,15 @@ export const SKY = 0xc3cfde; // haze on the horizon of the picture, also the fog
 export const SUN = new THREE.Vector3(-60, 110.7, 80).normalize(); // as high as in the picture
 const TOP = 0x5f8fc9, SUN_U = 0.595; // where the sun stands in the picture, 0..1 from left to right
 
+/** Colours of the sky while the sun is low: near the ground, high up, around the sun, behind the far trees, and added low on the side of the sun. */
+const TWILIGHT = {
+  sunset: [[0.95, 0.50, 0.26], [0.24, 0.28, 0.48], [1.0, 0.68, 0.30], [0.90, 0.52, 0.30], [0, 0, 0]],
+  sunrise: [[0.55, 0.62, 0.76], [0.15, 0.25, 0.47], [0.95, 0.66, 0.40], [0.56, 0.59, 0.68], [0.42, 0.13, -0.14]],
+} as const;
+export function setTwilight(uniforms: Record<string, THREE.IUniform>, sunrise: boolean) {
+  TWILIGHT[sunrise ? 'sunrise' : 'sunset'].forEach((c, i) => (uniforms.twilight.value[i] as THREE.Vector3).fromArray(c));
+}
+
 /**
  * Dynamic sky dome: photographed CC0 daytime sky (Greg Zaal & Jarod Guest, polyhaven.com)
  * smoothly blended with golden sunset, deep starlit night + glowing moon, and winter/monsoon haze.
@@ -26,11 +35,11 @@ export function createSky(phone: boolean): THREE.Mesh {
       turn: { value: SUN_U - Math.atan2(SUN.x, -SUN.z) / (Math.PI * 2) },
       low: { value: new THREE.Color(SKY) }, high: { value: new THREE.Color(TOP) },
       tree: { value: new THREE.Color(0x4f6b52) }, sun: { value: SUN.clone() },
-      nightMix: { value: 0 }, sunsetMix: { value: 0 }, overcastMix: { value: 0 },
+      nightMix: { value: 0 }, sunsetMix: { value: 0 }, twilight: { value: TWILIGHT.sunset.map((c) => new THREE.Vector3(...c)) }, overcastMix: { value: 0 },
     },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }', // as far away as possible
     fragmentShader: `
-      uniform float ready, turn, time, nightMix, sunsetMix, overcastMix;
+      uniform float ready, turn, time, nightMix, sunsetMix, overcastMix; uniform vec3 twilight[5];
       uniform sampler2D picture; uniform vec3 low, high, tree, sun;
       varying vec3 vDir;
       float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -48,11 +57,12 @@ export function createSky(phone: boolean): THREE.Mesh {
         c = mix(low, c, smoothstep(0.0, 0.11, h));
         c += vec3(1.0, 0.86, 0.62) * pow(max(dot(d, sun), 0.0), 40.0) * 0.14 * (1.0 - nightMix);
 
-        // 2. Golden sunset / dawn atmospheric tint
+        // 2. Golden sunset / cool sunrise
         if (sunsetMix > 0.001) {
-          vec3 sLow = vec3(0.95, 0.50, 0.26), sHigh = vec3(0.24, 0.28, 0.48);
-          vec3 sunsetCol = mix(sLow, sHigh, pow(smoothstep(0.0, 0.65, max(h, 0.0)), 0.55));
-          sunsetCol += vec3(1.0, 0.68, 0.30) * pow(max(dot(d, sun), 0.0), 12.0) * 0.45;
+          vec3 sunsetCol = mix(twilight[0], twilight[1], pow(smoothstep(0.0, 0.65, max(h, 0.0)), 0.55));
+          sunsetCol += twilight[2] * pow(max(dot(d, sun), 0.0), 12.0) * 0.45;
+          float side = max(dot(normalize(d.xz + 1e-5), normalize(sun.xz)), 0.0);
+          sunsetCol += twilight[4] * side * side * (1.0 - smoothstep(0.0, 0.42, h));
           c = mix(c, sunsetCol, sunsetMix * 0.88);
         }
 
@@ -87,7 +97,7 @@ export function createSky(phone: boolean): THREE.Mesh {
         }
 
         // Horizon silhouette tree line tinted to match time of day
-        vec3 hz = mix(mix(low, vec3(0.90, 0.52, 0.30), sunsetMix * 0.7), vec3(0.018, 0.03, 0.055), nightMix);
+        vec3 hz = mix(mix(low, twilight[3], sunsetMix * 0.7), vec3(0.018, 0.03, 0.055), nightMix);
         vec3 tr = mix(tree, vec3(0.01, 0.015, 0.02), nightMix * 0.95);
         vec2 ring = normalize(d.xz); float soft = max(fwidth(h), 0.0004);
         float far = tops(ring + 5.0, 0.026), near = tops(ring * 1.3 - 3.0, 0.017);

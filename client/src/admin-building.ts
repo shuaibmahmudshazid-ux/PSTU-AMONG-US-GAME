@@ -130,7 +130,7 @@ function createWavingFlag(x: number, y: number, z: number): THREE.Mesh {
   return mesh;
 }
 
-/** Builds the hyper-realistic Administrative Building (r13756881) + golden porch + terracotta dot-inlay courtyard. */
+/** Builds the hyper-realistic Administrative Building (r13756881) + porch + terracotta dot-inlay courtyard. */
 export function createAdminBuilding(map: GameMap, maxAnisotropy: number): THREE.Group | null {
   const b = map.buildings.find((x) => x.id === ADMIN_BUILDING_ID);
   if (!b) return null;
@@ -143,7 +143,9 @@ export function createAdminBuilding(map: GameMap, maxAnisotropy: number): THREE.
   const charcoal = new PbrCollector();
   const plaster = new PbrCollector();
   const granite = new PbrCollector();
-  const gold = new PbrCollector();
+  const silver = new PbrCollector();
+  const silverTrim = new PbrCollector();
+  const black = new PbrCollector();
   const goldTrim = new PbrCollector();
   const glass = new PbrCollector();
   const darkMetal = new PbrCollector();
@@ -152,7 +154,7 @@ export function createAdminBuilding(map: GameMap, maxAnisotropy: number): THREE.
   const lights = new PbrCollector();
 
   const h = b.levels * FLOOR_HEIGHT;
-  // Same drawn outline as facades.ts: omit the 2 porch vertices (20, 21) since the porch is a standalone golden canopy
+  // Same drawn outline as facades.ts: omit the 2 porch vertices (20, 21) since the porch is a standalone canopy
   const outer = b.outer.filter((_, i) => i !== 20 && i !== 21);
   const rings = [
     { ring: oriented(outer, true), yard: false },
@@ -202,7 +204,7 @@ export function createAdminBuilding(map: GameMap, maxAnisotropy: number): THREE.
             const pad = Math.min(0.42, bw * 0.16);
             const wx0 = x0 + pad, wx1 = x1 - pad;
 
-            // Skip ground-floor window right behind the front golden porch doorway
+            // Skip ground-floor window right behind the front porch doorway
             const midX = a[0] + (dx * (n + 0.5)) / bays;
             const midZ = a[1] + (dz * (n + 0.5)) / bays;
             const nearPorchDoor = !yard && f === 0 && Math.hypot(midX - (-233.6), midZ - 109.6) < 3.6;
@@ -295,7 +297,7 @@ export function createAdminBuilding(map: GameMap, maxAnisotropy: number): THREE.
   }
 
   // =========================================================================
-  // GRAND GOLDEN METALLIC PORCH & ENTRANCE ([-233.6, 109.6], facing [1, -0.05])
+  // PORCH & ENTRANCE: black pillars, silver canopy ([-233.6, 109.6], facing [1, -0.05])
   // =========================================================================
   const porchAt: Pt = [-233.6, 109.6];
   const porchOut: Pt = [1, -0.05];
@@ -319,11 +321,11 @@ export function createAdminBuilding(map: GameMap, maxAnisotropy: number): THREE.
     steel.box(u - 0.02, u + 0.02, 1.18, 1.78, 0.15, 0.22, pm, 1, 1); // door handles
   }
 
-  // Brushed Golden Metallic Canopy with stepped fascia, gold trim & recessed soffit downlights
-  gold.box(-4.45, 4.45, 3.22, 4.28, -0.1, 5.55, pm, 2, 2);
-  goldTrim.box(-4.52, 4.52, 3.16, 3.24, -0.12, 5.62, pm, 2, 2);
-  goldTrim.box(-4.52, 4.52, 3.66, 3.76, -0.12, 5.62, pm, 2, 2);
-  goldTrim.box(-4.52, 4.52, 4.24, 4.32, -0.12, 5.62, pm, 2, 2);
+  // Brushed silver canopy with stepped fascia, bright trim & recessed soffit downlights
+  silver.box(-4.45, 4.45, 3.22, 4.28, -0.1, 5.55, pm, 2, 2);
+  silverTrim.box(-4.52, 4.52, 3.16, 3.24, -0.12, 5.62, pm, 2, 2);
+  silverTrim.box(-4.52, 4.52, 3.66, 3.76, -0.12, 5.62, pm, 2, 2);
+  silverTrim.box(-4.52, 4.52, 4.24, 4.32, -0.12, 5.62, pm, 2, 2);
   // Dark recessed soffit under canopy + 6 glowing warm LED downlights
   darkMetal.box(-4.1, 4.1, 3.18, 3.22, 0.2, 5.2, pm, 2, 2);
   for (const u of [-2.6, 0, 2.6]) {
@@ -332,17 +334,17 @@ export function createAdminBuilding(map: GameMap, maxAnisotropy: number): THREE.
     }
   }
 
-  // 4 Golden Cladded Pillars on polished black granite plinth bases
+  // 4 polished black pillars on granite bases
   for (const u of [-3.95, 3.95]) {
     for (const v of [2.35, 5.05]) {
       granite.box(u - 0.38, u + 0.38, 0.36, 0.78, v - 0.38, v + 0.38, pm, 1, 1);
-      gold.box(u - 0.31, u + 0.31, 0.78, 3.18, v - 0.31, v + 0.31, pm, 1, 1);
-      goldTrim.box(u - 0.34, u + 0.34, 3.04, 3.18, v - 0.34, v + 0.34, pm, 1, 1);
+      black.box(u - 0.31, u + 0.31, 0.78, 3.18, v - 0.31, v + 0.31, pm, 1, 1);
+      silverTrim.box(u - 0.34, u + 0.34, 3.04, 3.18, v - 0.34, v + 0.34, pm, 1, 1);
     }
   }
 
-  // Iconic Teal-Green Glossy Header Box "প্রশাসনিক ভবন" with gold border & PSTU crest!
-  goldTrim.box(-3.05, 3.05, 4.28, 5.38, 5.02, 5.24, pm, 1, 1);
+  // Iconic Teal-Green Glossy Header Box "প্রশাসনিক ভবন" with silver border & PSTU crest!
+  silverTrim.box(-3.05, 3.05, 4.28, 5.38, 5.02, 5.24, pm, 1, 1);
   const signTex = canvasTexture(1024, 184, (g) => {
     const grad = g.createLinearGradient(0, 0, 0, 184);
     grad.addColorStop(0, '#187d6f');
@@ -454,7 +456,10 @@ export function createAdminBuilding(map: GameMap, maxAnisotropy: number): THREE.
   addBatch(charcoal, kit.charcoalBrick);
   addBatch(plaster, kit.plasterWhite);
   addBatch(granite, kit.granite);
-  addBatch(gold, kit.gold);
+  const metal = (color: number, metalness: number, roughness: number, envMapIntensity: number) => new THREE.MeshStandardMaterial({ color, metalness, roughness, envMap: kit.gold.envMap, envMapIntensity });
+  addBatch(silver, metal(0x8d949b, 0.62, 0.32, 1.1)); // not all metal: at night there is little to mirror and it would turn black
+  addBatch(silverTrim, metal(0xc2c8ce, 0.6, 0.22, 1.2));
+  addBatch(black, metal(0x17181b, 0.3, 0.22, 0.8));
   addBatch(goldTrim, kit.goldTrim);
   addBatch(glass, kit.glass, false);
   addBatch(darkMetal, kit.darkMetal);

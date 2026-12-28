@@ -100,17 +100,17 @@ export function createCementBridges(): THREE.Group {
       }
     }
 
-    // 4. Concrete abutments & submerged bridge piers seated deeply into the sunken canal bed (y = -2.5)
+    // 4. Concrete abutments & submerged bridge piers seated deeply into the sunken canal bed (y = -3.2)
     for (const u of [b.ramp * 0.65, b.span - b.ramp * 0.65]) {
       const y = cementDeckAt(b, u) - 0.2;
-      p.box([-b.half - 0.18, b.half + 0.18], [-2.5, y], [u - 0.55, u + 0.55], 0x76746c);
+      p.box([-b.half - 0.18, b.half + 0.18], [-3.2, y], [u - 0.55, u + 0.55], 0x76746c);
     }
     // Central concrete piers standing in the canal
     const mid = b.span * 0.45;
     const ym = cementDeckAt(b, mid) - 0.28;
     p.box([-b.half + 0.2, b.half - 0.2], [ym - 0.35, ym], [mid - 0.3, mid + 0.3], 0x7c7970);
     for (const x of [-b.half + 0.55, 0, b.half - 0.55]) {
-      p.drum(x, mid, 0.24, 0.26, [-2.5, ym - 0.3], 0x6f6d65, 10);
+      p.drum(x, mid, 0.24, 0.26, [-3.2, ym - 0.3], 0x6f6d65, 10);
     }
   }
 

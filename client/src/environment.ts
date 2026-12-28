@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clock, SKY } from './sky.ts';
+import { clock, setTwilight, SKY } from './sky.ts';
 import { getGatePbrKit, updateCampusEnvMap, windowGlow } from './pbr.ts';
 import { POLES } from '../../shared/roadside.ts';
 import { LAMPS, NORTH_POLES } from '../../shared/campus-props.ts';
@@ -124,18 +124,25 @@ function createCampusLampVisuals(): { group: THREE.Group; poolMat: THREE.MeshBas
   return { group, poolMat, haloMat };
 }
 
-export type TimeMode = 'auto' | 'day' | 'sunset' | 'night';
+export type TimeMode = 'auto' | 'sunrise' | 'day' | 'sunset' | 'night';
 export type WeatherMode = 'auto' | 'clear' | 'snow' | 'rain';
-export type ActiveTime = 'day' | 'sunset' | 'night';
+export type ActiveTime = 'sunrise' | 'day' | 'sunset' | 'night';
 export type ActiveWeather = 'clear' | 'snow' | 'rain';
 
-/** Resolves real local clock -> day / sunset / night. */
+/** Resolves real local clock -> sunrise / day / sunset / night. */
 export function resolveTime(mode: TimeMode, now = new Date()): ActiveTime {
   if (mode !== 'auto') return mode;
   const h = now.getHours() + now.getMinutes() / 60;
   if (h >= 7.0 && h < 16.5) return 'day';
-  if ((h >= 5.5 && h < 7.0) || (h >= 16.5 && h < 18.5)) return 'sunset';
+  if (h >= 5.5 && h < 7.0) return 'sunrise';
+  if (h >= 16.5 && h < 18.5) return 'sunset';
   return 'night';
+}
+
+/** The lights of the campus: on in the last half hour of the sunset and at night, off from sunrise on. A sunset chosen in the settings has them on. */
+export function resolveLamps(mode: TimeMode, now = new Date()): boolean {
+  const time = resolveTime(mode, now);
+  return time === 'night' || (time === 'sunset' && (mode !== 'auto' || now.getHours() >= 18));
 }
 
 /** Resolves real local calendar season -> Winter (Dec-Feb) snow, Monsoon (Jun-Sep) rain, else clear. */
@@ -236,6 +243,7 @@ export class Environment {
   weatherMode: WeatherMode;
   activeTime: ActiveTime = 'day';
   activeWeather: ActiveWeather = 'clear';
+  lampsOn = false;
 
   private snow: THREE.Points;
   private rain: THREE.Points;
@@ -303,7 +311,7 @@ export class Environment {
 
   /** Every shader depends on how many lamps are on. The new ones are made first, or the game would stand still for seconds. */
   private async change() {
-    const lit = resolveTime(this.timeMode) !== 'day', was = this.lampPool[0].visible;
+    const lit = resolveLamps(this.timeMode), was = this.lampPool[0].visible;
     if (this.prepare && lit !== was) {
       for (const pl of this.lampPool) pl.visible = lit;
       const ready = this.prepare();
@@ -316,15 +324,18 @@ export class Environment {
   apply() {
     this.activeTime = resolveTime(this.timeMode);
     this.activeWeather = resolveWeather(this.weatherMode);
+    this.lampsOn = resolveLamps(this.timeMode);
 
     const isNight = this.activeTime === 'night';
     const isSunset = this.activeTime === 'sunset';
+    const isSunrise = this.activeTime === 'sunrise'; // cool air and shadows, soft gold only where the sun shines
     const isSnow = this.activeWeather === 'snow';
     const isRain = this.activeWeather === 'rain';
 
     // 1. Sky uniforms & reflection envMap (updates all PBR windows, metals & roads in <0.5ms!)
     this.skyUniforms.nightMix.value = isNight ? 1 : 0;
-    this.skyUniforms.sunsetMix.value = isSunset ? 1 : 0;
+    this.skyUniforms.sunsetMix.value = isSunset || isSunrise ? 1 : 0;
+    setTwilight(this.skyUniforms, isSunrise);
     this.skyUniforms.overcastMix.value = isRain ? 0.85 : isSnow ? 0.55 : 0;
     updateCampusEnvMap(this.activeTime);
 
@@ -336,6 +347,13 @@ export class Environment {
       this.hemi.groundColor.setHex(0x181c24);
       this.hemi.intensity = 0.64;
       this.renderer.toneMappingExposure = 1.0;
+    } else if (isSunrise) {
+      this.sun.color.setHex(0xffd2a0); // first soft gold
+      this.sun.intensity = 2.15;
+      this.hemi.color.setHex(0xa9c4ee);
+      this.hemi.groundColor.setHex(0x4b545e);
+      this.hemi.intensity = 1.2;
+      this.renderer.toneMappingExposure = 1.02;
     } else if (isSunset) {
       this.sun.color.setHex(0xff9b54); // warm golden sunset
       this.sun.intensity = 2.25;
@@ -353,7 +371,7 @@ export class Environment {
     }
 
     // 3. Atmospheric fog & background color (main campus lights stay visible from afar; only very distant horizon fades to soft night dark)
-    const fogHex = isNight ? 0x0c1524 : isSunset ? 0xc87a58 : isRain ? 0x9aa8b4 : isSnow ? 0xcfdbe6 : SKY;
+    const fogHex = isNight ? 0x0c1524 : isSunrise ? 0xb3bccd : isSunset ? 0xc87a58 : isRain ? 0x9aa8b4 : isSnow ? 0xcfdbe6 : SKY;
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) {
       fog.color.setHex(fogHex);
@@ -362,15 +380,14 @@ export class Environment {
     }
     (this.scene.background as THREE.Color).setHex(fogHex);
 
-    // 4. All campus lights, atmospheric halos & indoor building windows glow warmly from sunset through night!
+    // 4. All campus lights, atmospheric halos & indoor building windows glow warmly from late sunset through night!
     const kit = getGatePbrKit();
-    kit.warmLight.emissiveIntensity = isNight ? 5.2 : isSunset ? 3.6 : 2.2;
-    windowGlow.value = isNight ? 1.0 : isSunset ? 0.38 : 0.0;
-    const useLamps = isNight || isSunset;
-    this.lampVisuals.visible = useLamps;
+    kit.warmLight.emissiveIntensity = isNight ? 5.2 : this.lampsOn ? 3.6 : 0;
+    windowGlow.value = isNight ? 1.0 : this.lampsOn ? 0.38 : 0.0;
+    this.lampVisuals.visible = this.lampsOn;
     this.poolMat.opacity = isNight ? 0.95 : 0.50;
     this.haloMat.uniforms.uOpacity.value = isNight ? 0.88 : 0.44;
-    for (const pl of this.lampPool) pl.visible = useLamps;
+    for (const pl of this.lampPool) pl.visible = this.lampsOn;
     this.lastLampX = Infinity; // force immediate lamp snap on next update
     this.onModeChange?.(this.activeTime);
 
@@ -391,7 +408,7 @@ export class Environment {
       (this.rain.material as THREE.ShaderMaterial).uniforms.uCam.value.copy(camPos);
     }
     // Keep pooled PointLights smoothly assisting 3D walls near the closest already-lit campus lamps
-    if (this.activeTime !== 'day' && !topView) {
+    if (this.lampsOn && !topView) {
       if (Math.hypot(camPos.x - this.lastLampX, camPos.z - this.lastLampZ) > 3.0) {
         this.lastLampX = camPos.x;
         this.lastLampZ = camPos.z;
@@ -413,7 +430,7 @@ export class Environment {
     const now = performance.now();
     if (this.timeMode === 'auto' && now - this.lastCheck > 30000) {
       this.lastCheck = now;
-      if (resolveTime('auto') !== this.activeTime) void this.change();
+      if (resolveTime('auto') !== this.activeTime || resolveLamps('auto') !== this.lampsOn) void this.change();
     }
   }
 }

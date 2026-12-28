@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const WATER_Y = -0.58;
+export const WATER_Y = -1.15; // the banks and the bed in ground.ts follow it
 
 /**
  * Lightweight real-time planar mirror reflection for the campus ponds/lakes (y = WATER_Y).

@@ -15,7 +15,7 @@ import { createDetails, drawnOutline, STYLES, styleOf, type Style, type StyleNam
 import { Painter } from './paint.ts';
 import { canvasTexture, weather } from './textures.ts';
 import { campusEnvMap, getGatePbrKit, makeFacadePbrMaterial } from './pbr.ts';
-import { addGround } from './ground.ts';
+import { addGround, afterGround, trimBuried } from './ground.ts';
 import { createBazaar } from './bazaar.ts';
 import { createCampusDetails } from './campus.ts';
 import { createSherEBanglaHall } from './sher-e-bangla.ts';
@@ -179,7 +179,7 @@ function addLandmarks(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
   if (firstGate) scene.add(firstGate);
   const minar = createShahidMinar(map);
   if (minar) scene.add(minar);
-  scene.add(createRoadside(), createCampusDetails(), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBridge(), createCementBridges(), createBazaar(map));
+  scene.add(createRoadside(), createCampusDetails(), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBazaar(map));
 }
 
 export function buildScene(map: GameMap, maxAnisotropy: number): THREE.Scene {
@@ -193,7 +193,10 @@ export function buildScene(map: GameMap, maxAnisotropy: number): THREE.Scene {
   scene.add(sun, sun.target);
   addBuildings(scene, map, maxAnisotropy);
   addLandmarks(scene, map, maxAnisotropy);
+  const bridges = [createBridge(), createCementBridges()];
+  scene.add(...bridges);
   scene.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.castShadow = o.receiveShadow = true; });
+  for (const bridge of bridges) bridge.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) { afterGround(o); trimBuried(map, o); } });
   addGround(scene, map, maxAnisotropy);
   // Nothing built here ever moves (but the sun with its shadow does): its matrices are worked out once, not in every frame.
   scene.updateMatrixWorld(true);

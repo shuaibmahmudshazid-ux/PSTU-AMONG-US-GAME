@@ -376,7 +376,7 @@ export class Trees {
   constructor(scene: THREE.Scene, trees: Tree[], private near: number) {
     const rnd = random(5), spots = new Map<string, Tree[]>();
     for (const t of trees) {
-      const key = `${t.kind},${Math.floor(t.at[0] / CHUNK)},${Math.floor(t.at[1] / CHUNK)}`, list = spots.get(key);
+      const key = `${t.late ? 'late ' : ''}${t.kind},${Math.floor(t.at[0] / CHUNK)},${Math.floor(t.at[1] / CHUNK)}`, list = spots.get(key);
       if (list) list.push(t); else spots.set(key, [t]);
     }
 

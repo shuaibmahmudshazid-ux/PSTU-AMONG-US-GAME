@@ -33,7 +33,7 @@ export class PostFx {
   }
 
   /** Adjusts bloom for lush outward glow at night/sunset while keeping bright daytime marble crisp. The same on phones: it changes the colours. */
-  setMode(mode: 'day' | 'sunset' | 'night') {
+  setMode(mode: 'sunrise' | 'day' | 'sunset' | 'night') {
     if (mode === 'night') {
       this.bloom.threshold = 0.72;
       this.bloom.strength = 0.68;
