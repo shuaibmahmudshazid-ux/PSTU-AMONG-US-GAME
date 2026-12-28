@@ -81,7 +81,7 @@ export class Others {
       o.model.sunlit(o.sunny, dt);
       // Names never show through walls: that would give away who hides where.
       if ((o.look -= dt) <= 0) { o.look = 0.15; o.seen = d < NAME_RANGE && this.world.clearFraction([x, 1.7, z], [nx, 1.7, nz]) === 1; }
-      this.v.set(nx, y + 2.25, nz).project(camera);
+      this.v.set(nx, y + 1.8, nz).project(camera);
       o.tag.hidden = !there || !o.seen || this.v.z > 1 || Math.abs(this.v.x) > 1 || Math.abs(this.v.y) > 1;
       if (!o.tag.hidden) o.tag.style.transform = `translate(${((this.v.x * 0.5 + 0.5) * w).toFixed(1)}px, ${((0.5 - this.v.y * 0.5) * h).toFixed(1)}px) translate(-50%, -100%)`;
     }

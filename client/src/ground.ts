@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { GameMap, Pt } from '../../shared/map.ts';
 import { canvasTexture } from './textures.ts';
 import { campusEnvMap, enhanceAtmosphere } from './pbr.ts';
+import { type RoadShape, type RoadType, roadTypeOf } from '../../shared/roads.ts';
 import { clock, SKY, SUN } from './sky.ts';
 import { WATER_Y } from './water-reflection.ts';
 
@@ -28,6 +29,9 @@ function foldedFirst(pos: number[], idx: number[]) {
   return [...back, ...front];
 }
 
+/** Greens of the grass, for the painted ground and for turf.ts on top of it. */
+export const GRASS = { country: 0x707f46, campus: 0x61793b, field: 0x6b8141, verge: 0x667d3e };
+
 /** Flat shapes at y = 0. Colours carry an alpha, so edges can fade into the layer below. */
 class Layer {
   private pos: number[] = []; private color: number[] = []; private idx: number[] = [];
@@ -41,16 +45,17 @@ class Layer {
     for (const t of THREE.ShapeUtils.triangulateShape(v, [])) this.idx.push(i + t[0], i + t[1], i + t[2]);
   }
 
-  /** Strip along a line with mitred corners, round ends, and an edge that fades out over `feather` meters. */
-  strip(line: Pt[], width: number, feather: number, hex: number, closed = false) {
-    const c = new THREE.Color(hex), n = line.length, inner = width / 2, outer = inner + feather;
+  /** Strip along a line with mitred corners, round ends, and an edge that fades out over `feather` meters. With a `shape`, `width` is added to its edges. */
+  strip(line: Pt[], width: number, feather: number, hex: number, closed = false, shape?: RoadShape) {
+    const c = new THREE.Color(hex), n = line.length, inner = shape ? Math.min(shape.left[0], shape.right[0], shape.left.at(-1)!, shape.right.at(-1)!) + width : width / 2, outer = inner + feather;
     const pts = closed ? [...line, line[0]] : line, rows: number[][] = [];
     const dir = (s: Pt, e: Pt) => new THREE.Vector2(e[0] - s[0], e[1] - s[1]).normalize();
     pts.forEach((p, i) => {
       const prev = closed ? line[(i - 1 + n) % n] : pts[i - 1], next = closed ? line[(i + 1) % n] : pts[i + 1];
       const d1 = prev ? dir(prev, p) : dir(p, next!), d2 = next ? dir(p, next) : d1;
       const t = d1.clone().add(d2).normalize(), k = Math.min(1.8, 1 / Math.max(0.2, t.dot(d1)));
-      rows.push([-outer, -inner, inner, outer].map((o, j) => this.point(p[0] - t.y * o * k, p[1] + t.x * o * k, c, j === 0 || j === 3 ? 0 : 1)));
+      const l = shape ? shape.left[i] + width : inner, w = shape ? shape.right[i] + width : inner;
+      rows.push([-l - feather, -l, w, w + feather].map((o, j) => this.point(p[0] - t.y * o * k, p[1] + t.x * o * k, c, j === 0 || j === 3 ? 0 : 1)));
     });
     rows.slice(1).forEach((r, i) => {
       const q = rows[i];
@@ -101,9 +106,9 @@ class RoadLayer {
     return this.pos.length / 3 - 1;
   }
 
-  strip(line: Pt[], width: number, feather: number, hex: number, vScale: number, uScale = 1) {
+  strip(line: Pt[], width: number, feather: number, hex: number, vScale: number, uScale = 1, shape?: RoadShape) {
     if (line.length < 2) return;
-    const c = new THREE.Color(hex), inner = width / 2, outer = inner + feather, rows: number[][] = [];
+    const c = new THREE.Color(hex), inner = shape ? Math.min(shape.left[0], shape.right[0], shape.left.at(-1)!, shape.right.at(-1)!) + width : width / 2, outer = inner + feather, rows: number[][] = [];
     const dir = (s: Pt, e: Pt) => new THREE.Vector2(e[0] - s[0], e[1] - s[1]).normalize();
     let dist = 0;
     line.forEach((p, i) => {
@@ -112,8 +117,9 @@ class RoadLayer {
       const d1 = prev ? dir(prev, p) : dir(p, next!), d2 = next ? dir(p, next) : d1;
       const t = d1.clone().add(d2).normalize(), k = Math.min(1.6, 1 / Math.max(0.25, t.dot(d1)));
       const v = dist / vScale;
+      const l = shape ? shape.left[i] + width : inner, w = shape ? shape.right[i] + width : inner;
       const offs: [number, number, number][] = [
-        [-outer, 0, 0], [-inner, 0.04 * uScale, 1], [inner, 0.96 * uScale, 1], [outer, 1 * uScale, 0],
+        [-l - feather, 0, 0], [-l, 0.04 * uScale, 1], [w, 0.96 * uScale, 1], [w + feather, 1 * uScale, 0],
       ];
       rows.push(offs.map(([o, u, a]) => this.point(p[0] - t.y * o * k, p[1] + t.x * o * k, u, v, c, a)));
     });
@@ -263,7 +269,7 @@ export function trimBuried(map: GameMap, mesh: THREE.Mesh) {
 function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; banks: THREE.Mesh; water: THREE.Mesh } {
   const bPos: number[] = [], bCol: number[] = [], bUv: number[] = [], bIdx: number[] = [];
   const wPos: number[] = [], wDepth: number[] = [], wIdx: number[] = [];
-  const cRim = new THREE.Color(0x7c974f), cSlope = new THREE.Color(0x6d5a3b), cWet = new THREE.Color(0x463d2b), cBed = new THREE.Color(0x16241c);
+  const cRim = new THREE.Color(0x5a7836), cSlope = new THREE.Color(0x6d5a3b), cWet = new THREE.Color(0x463d2b), cBed = new THREE.Color(0x16241c);
 
   const pushB = (x: number, y: number, z: number, c: THREE.Color) => {
     bPos.push(x, y, z); bCol.push(c.r, c.g, c.b); bUv.push(x / 6, z / 6);
@@ -451,22 +457,6 @@ function createWater(): THREE.ShaderMaterial {
   });
 }
 
-type RoadType = 'asphalt' | 'pitch' | 'concrete' | 'brick' | 'earth';
-const HALL_CONCRETE_IDS = new Set([
-  'w367201587', // Pirtola / Zero point Bridge
-  'w367207567', // Keramat Ali Hall Road (from Pirtola Bridge to the end of Hall Road)
-  'w1064499084', // Bijoy-24 Hall road
-  'w342378106', // Pirtola Bazar road
-]);
-function roadTypeOf(r: GameMap['roads'][number]): RoadType {
-  if (r.kind === 'secondary') return 'asphalt'; // Dumki - Bauphal - Dashmina - Galachipa Highway (with dashed centerline)
-  if (r.surface === 'sett' || r.surface === 'paving_stones') return 'brick'; // Paris Road & Taltola Road (HBB red brick)
-  if (HALL_CONCRETE_IDS.has(r.id) || r.surface === 'concrete') return 'concrete'; // Pirtola Bridge to end of Hall Road
-  if (r.surface === 'grass' || r.surface === 'mud' || r.surface === 'fine_gravel' || r.surface === 'wood') return 'earth';
-  if (r.kind === 'path' && !r.surface) return 'earth';
-  return 'pitch'; // All main campus roads (University Road, Hospital Road, Sher-e-Bangla Hall Rd, etc.) = dark bitumen pitch!
-}
-
 let grassMaterial: THREE.MeshStandardMaterial;
 /** The material of the painted grass, for the tessellated grass that stands on it. Only after addGround(). */
 export function grassGround(): THREE.MeshStandardMaterial {
@@ -476,19 +466,19 @@ export function grassGround(): THREE.MeshStandardMaterial {
 }
 
 /** Ground, fields, 3D sunken ponds and textured roads. */
-export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
+export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: number, shapes: Map<string, RoadShape>) {
   const { minX, maxX, minZ, maxZ } = map.bounds, m = 500, aniso = Math.min(8, maxAnisotropy);
   const [grass, dirt, tiles, bank, shoulder, contact] = Array.from({ length: 6 }, () => new Layer());
   const roadLayers: Record<RoadType, RoadLayer> = {
     asphalt: new RoadLayer(), pitch: new RoadLayer(), concrete: new RoadLayer(), brick: new RoadLayer(), earth: new RoadLayer(),
   };
 
-  grass.fill([[minX - m, minZ - m], [maxX + m, minZ - m], [maxX + m, maxZ + m], [minX - m, maxZ + m]], 0x9cba6a);
-  for (const ring of map.campus) grass.fill(ring, 0x8ab35c);
+  grass.fill([[minX - m, minZ - m], [maxX + m, minZ - m], [maxX + m, maxZ + m], [minX - m, maxZ + m]], GRASS.country);
+  for (const ring of map.campus) grass.fill(ring, GRASS.campus);
   for (const a of map.areas) {
     if (a.surface === 'paved' || a.surface === 'tile') tiles.fill(a.ring, a.surface === 'tile' ? 0xf0ece2 : 0xcf8f76);
-    else if (a.surface) dirt.fill(a.ring, a.surface === 'sand' ? 0xd0bf98 : 0x639a48);
-    else { grass.fill(a.ring, 0xa9c56c); grass.strip(a.ring, 0.1, 2.5, 0x9cbd63, true); }
+    else if (a.surface) dirt.fill(a.ring, a.surface === 'sand' ? 0xd0bf98 : 0x557339);
+    else { grass.fill(a.ring, GRASS.field); grass.strip(a.ring, 0.1, 2.5, GRASS.verge, true); }
     if (a.surface === 'sand') dirt.strip(a.ring, 0.1, 2, 0xc4b88c, true);
     if (a.surface !== 'crops') continue;
     const [nw, ne, se, sw] = a.ring; // crop rows, west to east
@@ -510,17 +500,14 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
       if (cb.span + 0.5 < total) return [{ ...r, points: [onCementBridge(cb, cb.span - 0.4, 0), cb.to] }];
       return [];
     }
-    if (r.id === 'w1027457674') { // stop wide University Road cleanly at the highway edge so its 5 m cap doesn't protrude south
-      const pts = r.points.slice();
-      const a = pts[pts.length - 2], b = pts[pts.length - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      pts[pts.length - 1] = [b[0] - ((b[0] - a[0]) / l) * 3.0, b[1] - ((b[1] - a[1]) / l) * 3.0];
-      return [{ ...r, points: pts }];
-    }
     return [r];
   }).sort((a, b) => a.width - b.width);
 
-  for (const r of clippedRoads) shoulder.strip(r.points, r.width + 0.5, r.width > 3 ? 1.5 : 0.7, 0xc4b48f);
+  for (const s of shapes.values()) shoulder.strip(s.line, 0.25, 1.4, 0xc4b48f, false, s);
+  for (const s of shapes.values()) roadLayers.pitch.strip(s.line, -0.08, 0.3, 0xffffff, 7.5, 1, s);
+  for (const r of clippedRoads) if (!shapes.has(r.id)) shoulder.strip(r.points, r.width + 0.5, r.width > 3 ? 1.5 : 0.7, 0xc4b48f);
   for (const r of clippedRoads) {
+    if (shapes.has(r.id)) continue; // drawn above
     const type = roadTypeOf(r);
     if (type === 'asphalt') roadLayers.asphalt.strip(r.points, r.width - 0.15, 0.35, 0xffffff, 9.0, 1);
     else if (type === 'pitch') roadLayers.pitch.strip(r.points, r.width - 0.16, 0.30, 0xffffff, 7.5, 1);

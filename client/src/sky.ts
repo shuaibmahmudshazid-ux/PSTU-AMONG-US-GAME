@@ -4,6 +4,8 @@ import small from './assets/sky-small.webp';
 
 /** Seconds since the start; drives water, wind, snow, and twinkling stars. */
 export const clock = { value: 0 };
+/** How much of the sun shines through leaves: 1 by day, little at night. */
+export const daylight = { value: 1 };
 export const SKY = 0xc3cfde; // haze on the horizon of the picture, also the fog colour: the ground fades into the sky
 /** Towards the sun, at night towards the moon. Everything that is lit looks at this one vector, which moveSun() turns. */
 export const SUN = new THREE.Vector3(-60, 110.7, 80).normalize();

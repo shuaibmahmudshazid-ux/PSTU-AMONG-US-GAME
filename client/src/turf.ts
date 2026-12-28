@@ -1,21 +1,24 @@
 import * as THREE from 'three';
+import type { CollisionWorld } from '../../shared/collision.ts';
+import type { RoadShape } from '../../shared/roads.ts';
 import type { GameMap, Pt } from '../../shared/map.ts';
 import { onLibrary, PATH } from '../../shared/library.ts';
 import { random } from '../../shared/trees.ts';
-import { grassGround } from './ground.ts';
+import { GRASS, grassGround } from './ground.ts';
 import { clock } from './sky.ts';
 
 const PX = 2; // pixels of the ground plan per meter
 
 /** Plan of the campus: the colour of the grass, and in alpha where grass grows (it fades out towards everything else). */
-function groundPlan(map: GameMap, scene: THREE.Scene): THREE.DataTexture {
+function groundPlan(map: GameMap, scene: THREE.Scene, shapes: Map<string, RoadShape>): THREE.DataTexture {
   const { minX, maxX, minZ, maxZ } = map.bounds, w = (maxX - minX) * PX, h = (maxZ - minZ) * PX;
   const canvas = (blur: string) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true })!; g.filter = blur; g.setTransform(PX, 0, 0, PX, -minX * PX, -minZ * PX); g.lineCap = g.lineJoin = 'round'; return g; };
   const ring = (g: CanvasRenderingContext2D, rings: Pt[][]) => { g.beginPath(); for (const r of rings) { r.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); } };
   const color = canvas('none');
-  color.fillStyle = '#9cba6a'; color.fillRect(minX, minZ, maxX - minX, maxZ - minZ); // the same colours as in ground.ts
-  color.fillStyle = '#8ab35c'; for (const r of map.campus) { ring(color, [r]); color.fill(); }
-  color.fillStyle = '#a9c56c'; for (const a of map.areas) if (!a.surface) { ring(color, [a.ring]); color.fill(); }
+  const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
+  color.fillStyle = css(GRASS.country); color.fillRect(minX, minZ, maxX - minX, maxZ - minZ);
+  color.fillStyle = css(GRASS.campus); for (const r of map.campus) { ring(color, [r]); color.fill(); }
+  color.fillStyle = css(GRASS.field); for (const a of map.areas) if (!a.surface) { ring(color, [a.ring]); color.fill(); }
   const bare = canvas('none');
   bare.fillStyle = '#fff'; bare.fillRect(minX, minZ, maxX - minX, maxZ - minZ);
   bare.fillStyle = bare.strokeStyle = '#000';
@@ -25,7 +28,11 @@ function groundPlan(map: GameMap, scene: THREE.Scene): THREE.DataTexture {
   for (const b of map.buildings) cut([b.outer, ...b.holes], 0.7);
   for (const p of map.houses) cut([p.ring], 1.6);
   cut([PATH.map(onLibrary)], 0.6);
-  for (const r of map.roads) { bare.beginPath(); r.points.forEach(([x, z], i) => (i ? bare.lineTo(x, z) : bare.moveTo(x, z))); bare.lineWidth = r.width + (r.width > 3 ? 2.6 : 1.7); bare.stroke(); }
+  for (const { line, left, right } of shapes.values()) line.slice(1).forEach((b, i) => {
+    const a = line[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, at = (p: Pt, o: number): Pt => [p[0] + nx * o, p[1] + nz * o];
+    cut([[at(a, -left[i]), at(b, -left[i + 1]), at(b, right[i + 1]), at(a, right[i])]], 1.2);
+  });
+  for (const r of map.roads) { if (shapes.has(r.id)) continue; bare.beginPath(); r.points.forEach(([x, z], i) => (i ? bare.lineTo(x, z) : bare.moveTo(x, z))); bare.lineWidth = r.width + (r.width > 3 ? 2.6 : 1.7); bare.stroke(); }
   // Slabs, steps and paths that were built flat on the ground
   const at = [0, 1, 2].map(() => new THREE.Vector3());
   scene.traverse((o) => {
@@ -94,9 +101,9 @@ export class Turf {
   private levels: { meshes: THREE.Mesh[]; cell: number }[] = [];
   private me = { value: new THREE.Vector2() };
 
-  constructor(scene: THREE.Scene, map: GameMap, phone: boolean) {
+  constructor(scene: THREE.Scene, map: GameMap, world: CollisionWorld, phone: boolean) {
     const n = phone ? 88 : 136, finest = phone ? 0.07 : 0.05, count = 4, reach = (finest * 2 ** (count - 1) * n) / 2;
-    const { minX, maxX, minZ, maxZ } = map.bounds, plan = { value: groundPlan(map, scene) }, grown = { value: growth() }, material = grassGround();
+    const { minX, maxX, minZ, maxZ } = map.bounds, plan = { value: groundPlan(map, scene, world.roads) }, grown = { value: growth() }, material = grassGround();
     material.bumpMap = null; // the blades are real here
     const before = material.onBeforeCompile;
     material.onBeforeCompile = (shader, renderer) => {
@@ -137,8 +144,8 @@ export class Turf {
           float dry = smoothstep(0.35, 0.8, texture2D(map, vField.xy * 0.013).g * 1.3 - 0.45 + vBlade.x * 0.35);
           float blades = texture2D(map, vec2(vField.x * 1.1 + vField.y * 0.25, vField.y * 0.42)).g;
           float lift = clamp(vBlade.x * 1.25 + vBlade.y * 0.3, 0.0, 1.0);
-          vec3 leaf = diffuseColor.rgb * mix(vec3(0.62, 0.70, 0.52), vec3(1.42, 1.34, 1.02), lift) * (0.66 + 0.5 * blades);
-          leaf = mix(leaf, leaf * vec3(1.24, 1.06, 0.72), dry * 0.55);
+          vec3 leaf = diffuseColor.rgb * mix(vec3(0.62, 0.70, 0.52), vec3(1.34, 1.30, 0.92), lift) * (0.66 + 0.5 * blades);
+          leaf = mix(leaf, leaf * vec3(1.22, 1.04, 0.70), dry * 0.45);
           diffuseColor.rgb = mix(diffuseColor.rgb, leaf, full);`);
     };
     material.customProgramCacheKey = () => 'turf';

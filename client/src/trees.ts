@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { random, type Tree } from '../../shared/trees.ts';
-import { clock, SUN } from './sky.ts';
+import { clock, daylight, SUN } from './sky.ts';
 
 const CHUNK = 90;      // meters; each chunk is one draw call and is culled as a whole
 const FOG_END = 460;
@@ -242,6 +242,7 @@ function injectFoliageShader(material: THREE.MeshLambertMaterial, isLeafCard: bo
   material.onBeforeCompile = (shader) => {
     shader.uniforms.wind = clock;
     shader.uniforms.sunDir = { value: SUN };
+    shader.uniforms.daylight = daylight;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float leaf; uniform float wind; varying float vLeaf; varying vec3 vWorldN; varying vec3 vWorldP;')
       .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color.rgb * mix(vec3(1.0), instanceColor.rgb, leaf);\n#endif\nvLeaf = leaf;\nvWorldN = normalize(mat3(modelMatrix) * normal);')
@@ -257,7 +258,7 @@ function injectFoliageShader(material: THREE.MeshLambertMaterial, isLeafCard: bo
         vWorldP = (modelMatrix * vec4(transformed, 1.0)).xyz;
         #endif`);
     let frag = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 sunDir; varying float vLeaf; varying vec3 vWorldN; varying vec3 vWorldP;');
+      .replace('#include <common>', '#include <common>\nuniform vec3 sunDir; uniform float daylight; varying float vLeaf; varying vec3 vWorldN; varying vec3 vWorldP;');
     if (isLeafCard) {
       // Bark/trunk (vLeaf < 0.5) stays solid opaque; leaf cards (vLeaf > 0.5) use the alpha-cutout leafy sprig texture!
       frag = frag.replace('#include <map_fragment>', `
@@ -274,7 +275,7 @@ function injectFoliageShader(material: THREE.MeshLambertMaterial, isLeafCard: bo
         float backLight = pow(clamp(dot(vDir, -sunDir), 0.0, 1.0), 3.0);
         float wrap = clamp(dot(nDir, sunDir) * 0.5 + 0.5, 0.0, 1.0);
         float fresnel = pow(1.0 - max(dot(nDir, vDir), 0.0), 3.2);
-        gl_FragColor.rgb += vLeaf * (vec3(0.14, 0.22, 0.03) * backLight + vec3(0.05, 0.08, 0.015) * pow(wrap, 1.8) + vec3(0.10, 0.14, 0.06) * fresnel);
+        gl_FragColor.rgb += vLeaf * daylight * (vec3(0.11, 0.17, 0.02) * backLight + vec3(0.016, 0.026, 0.004) * pow(wrap, 1.8) + vec3(0.014, 0.022, 0.008) * fresnel);
         #ifdef USE_FOG
           float heightFactor = exp(-max(vWorldP.y, 0.0) * 0.032);
           float volFog = clamp(smoothstep(fogNear, fogFar, vFogDepth) * (0.72 + 0.55 * heightFactor), 0.0, 1.0);
@@ -393,13 +394,13 @@ export class Trees {
     const o = new THREE.Object3D(), c = new THREE.Color();
 
     // Natural tropical campus foliage palette (deep emerald, olive, sunlit green, occasional golden-blossom tree!)
-    const palette = [
-      [0.26, 0.48, 0.28], // lush tropical green
-      [0.30, 0.42, 0.22], // deep forest emerald
-      [0.22, 0.50, 0.34], // sunlit olive green
-      [0.28, 0.45, 0.25], // rich mango green
-      [0.24, 0.44, 0.30], // soft canopy green
-      [0.14, 0.56, 0.38], // occasional golden-blossom accent tree
+    const palette = [ // hue, saturation, lightness
+      [0.285, 0.42, 0.215], // mango, dark and glossy
+      [0.255, 0.40, 0.235], // rain tree, olive
+      [0.300, 0.38, 0.200], // deep forest green
+      [0.270, 0.45, 0.245], // young leaves
+      [0.310, 0.32, 0.210], // bluish green
+      [0.215, 0.48, 0.275], // now and then one that turns yellow
     ] as const;
 
     for (const list of spots.values()) {

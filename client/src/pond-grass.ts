@@ -52,7 +52,7 @@ export class PondGrass {
           o.rotation.y = Math.atan2(sx - x0, sz - z0) + turn; o.scale.set(big, big, big); o.updateMatrix();
           const key = `${hang},${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
           if (!lists.has(key)) lists.set(key, []);
-          lists.get(key)!.push({ matrix: o.matrix.clone(), color: c.setHSL(0.215 + tone[0] * 0.06, 0.48, 0.27 + tone[1] * 0.12).clone() });
+          lists.get(key)!.push({ matrix: o.matrix.clone(), color: c.setHSL(0.225 + tone[0] * 0.06, 0.46, 0.19 + tone[1] * 0.1).clone() });
         }
       };
       plant(3, 0, -0.55, -0.02, 0.85);  // behind the edge

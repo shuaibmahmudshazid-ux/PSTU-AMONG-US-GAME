@@ -17,7 +17,14 @@ export const isStep = (v: unknown): v is Step => Array.isArray(v) && v.length ==
 
 export const place = (b: Body, [x, z]: readonly [number, number]) => { b.x = f(x); b.z = f(z); b.y = b.vx = b.vy = b.vz = 0; };
 export const onGround = (world: CollisionWorld, b: Body) => b.vy <= 0 && b.y <= world.floorAt(b.x, b.z, b.y) + 0.001;
-export const atRest = (world: CollisionWorld, b: Body) => !b.vx && !b.vz && onGround(world, b) && b.y > world.floorAt(b.x, b.z, b.y) - 0.001 && (b.y === 0 || !world.offEdge(b.x, b.z, b.y));
+/** Where someone slides who stands mostly beside a low thing instead of on it; null if on it, or if something beside it is in the way. */
+function slip(world: CollisionWorld, x: number, z: number, y: number): readonly [number, number] | null {
+  const edge = y > 0 ? world.offEdge(x, z, y) : null;
+  if (!edge) return null;
+  const to = world.move(x, z, edge[0] * 0.05, edge[1] * 0.05, y);
+  return Math.hypot(to[0] - x, to[1] - z) > 0.01 ? to : null;
+}
+export const atRest = (world: CollisionWorld, b: Body) => !b.vx && !b.vz && onGround(world, b) && b.y > world.floorAt(b.x, b.z, b.y) - 0.001 && !slip(world, b.x, b.z, b.y);
 
 export function simulate(world: CollisionWorld, b: Body, [, dx, dz, keys]: Step) {
   const ground = onGround(world, b), top = keys & KEY_RUN ? RUN : WALK;
@@ -35,8 +42,7 @@ export function simulate(world: CollisionWorld, b: Body, [, dx, dz, keys]: Step)
   }
   if (Math.hypot(vx, vz) < 0.05) vx = vz = 0;
 
-  const edge = ground && b.y > 0 ? world.offEdge(x, z, b.y) : null;
-  if (edge) [x, z] = world.move(x, z, edge[0] * 0.05, edge[1] * 0.05, b.y); // slips off
+  if (ground) [x, z] = slip(world, x, z, b.y) ?? [x, z];
 
   let y = b.y;
   const floor = world.floorAt(x, z, y);

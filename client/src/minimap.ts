@@ -1,5 +1,6 @@
 import { lang, placeName } from './lang.ts';
 import type { GameMap, Pt } from '../../shared/map.ts';
+import { drawnWidth } from '../../shared/roads.ts';
 import type { PlayZone, Rect } from '../../shared/zones.ts';
 
 const MAX_ZOOM = 10;
@@ -31,7 +32,7 @@ function paint(g: CanvasRenderingContext2D, map: GameMap) {
   g.lineCap = g.lineJoin = 'round';
   for (const r of map.roads) {
     g.beginPath(); r.points.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z)));
-    g.lineWidth = Math.max(r.width, 3); g.strokeStyle = '#fdfaf0'; g.stroke();
+    g.lineWidth = Math.max(drawnWidth(r), 3); g.strokeStyle = '#fdfaf0'; g.stroke();
   }
   map.houses.forEach((h) => fill([h.ring], '#a9a59a'));
   map.buildings.forEach((b) => fill([b.outer, ...b.holes], COLORS[b.kind]));

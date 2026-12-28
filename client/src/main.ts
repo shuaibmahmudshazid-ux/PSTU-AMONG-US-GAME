@@ -47,7 +47,7 @@ async function boot() {
   const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 700);
   const world = new CollisionWorld(map);
   await nextFrame();
-  const scene = buildScene(map, renderer.capabilities.getMaxAnisotropy());
+  const scene = buildScene(map, renderer.capabilities.getMaxAnisotropy(), world.roads);
   const sky = createSky(touch);
   const tables = ZONES.map((z) => createMeetingTable(z.table));
   scene.add(sky, ...tables);
@@ -68,7 +68,7 @@ async function boot() {
   await nextFrame();
   const trees = new Trees(scene, world.trees, touch ? 40 : 75); // less detail on phones
   const pondGrass = new PondGrass(scene, map, world, touch ? 45 : 80);
-  const turf = new Turf(scene, map, touch); camera.layers.enable(1);
+  const turf = new Turf(scene, map, world, touch); camera.layers.enable(1);
   let model = new PlayerModel(COLORS[0]);
   model.root.rotation.y = Math.PI; // face the campus
   scene.add(model.root);
@@ -177,14 +177,14 @@ function updateShadow(x: number, z: number) {
 separateGlow(scene); // everything that glows is in the scene by now, and nothing has been drawn yet
 
 let sunLook = 0, sunny = true;
-const FOV_RUN = 7, SHOULDER = 0.42;
-let boom = input.distance, eyeY = 1.6, reachOut = input.distance, sprint = 0;
+const FOV_RUN = 7, SHOULDER = 0.36;
+let boom = input.distance, eyeY = 1.32, reachOut = input.distance, sprint = 0;
 function updateCamera(dt: number) {
   // Over the shoulder, as in other third-person games: the camera looks past the player, straight ahead.
   const { yaw, pitch } = input;
   const aspectBoost = camera.aspect < 0.75 ? Math.min(1.25, 0.75 / camera.aspect) : 1;
   reachOut = THREE.MathUtils.damp(reachOut, Math.min(input.distance * aspectBoost, net.inGame && net.alive ? 10 : 40), 12, dt); // no spying from high up during a game
-  eyeY = THREE.MathUtils.damp(eyeY, 1.6 + player.y, 10, dt); // follows a jump softly
+  eyeY = THREE.MathUtils.damp(eyeY, 1.32 + player.y, 10, dt); // follows a jump softly
   const side = SHOULDER * Math.min(1, reachOut / 4), right: [number, number] = [Math.cos(yaw), -Math.sin(yaw)];
   const body: [number, number, number] = [player.x, eyeY, player.z], over: [number, number, number] = [player.x + right[0] * side, eyeY, player.z + right[1] * side];
   const pass = world.clearFraction(body, over); // a wall right beside the player

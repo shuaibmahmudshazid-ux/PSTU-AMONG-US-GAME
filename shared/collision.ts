@@ -2,7 +2,7 @@
 import { buildingHeight, type GameMap, type Pt } from './map.ts';
 import { mainGateObstacles } from './main-gate.ts';
 import { firstGateObstacles } from './first-gate.ts';
-import { minarObstacles } from './shahid-minar.ts';
+import { minarGround, minarObstacles } from './shahid-minar.ts';
 import { roadsideObstacles } from './roadside.ts';
 import { campusObstacles } from './campus-props.ts';
 import { libraryObstacles } from './library.ts';
@@ -11,6 +11,7 @@ import { cementBridgeObstacles, cementDeckHeight } from './pirtola-bridge.ts';
 import { inRect, type Rect, tableObstacles } from './zones.ts';
 import { taskObstacles } from './tasks.ts';
 import { plantTrees, TRUNK, type Tree } from './trees.ts';
+import { clearRoads, type RoadShape, shapeRoads } from './roads.ts';
 import solids from './solids.json';
 
 export const PLAYER_RADIUS = 0.45;
@@ -46,6 +47,7 @@ export class CollisionWorld {
   private solids = new Map<string, Solid[]>();
   private trunks = new Map<string, { at: Pt; r: number }[]>();
   readonly trees: Tree[];
+  readonly roads: Map<string, RoadShape>; // the widened ones
   private roadParts = new Map<string, { a: Pt; b: Pt; half: number }[]>();
 
   private map: GameMap;
@@ -69,11 +71,15 @@ export class CollisionWorld {
         ring.forEach((a, i) => this.addWall({ a, b: ring[(i + 1) % ring.length], height, top: Infinity }));
       }
     }
-    for (const o of [...taskObstacles(), ...tableObstacles()]) this.addObstacle(o, this.props.grid, this.props.solids);
-    this.trees = plantTrees(map, this); // while the props are there: no tree may stand in one
-    this.playing = false;
+    const addProps = (list: Obstacle[]) => { for (const o of list) this.addObstacle(o, this.props.grid, this.props.solids); };
+    addProps([...taskObstacles(), ...tableObstacles(), ...minarGround(map)]);
+    const planted = plantTrees(map, this); // while the props are there: no tree may stand in one
+    this.props = { grid: new Map(), solids: new Map() }; addProps([...taskObstacles(), ...tableObstacles()]); // the ground of the Minar may be walked on
     // Found by tools/solids.mjs. After the trees, so that these keep their places.
     for (const o of solids as Obstacle[]) this.addObstacle(o);
+    this.roads = shapeRoads(map, this);
+    this.trees = clearRoads(planted, this.roads, this);
+    this.playing = false;
     for (const { at, kind, scale } of this.trees) this.index(this.trunks, [at], 1, { at, r: TRUNK[kind] * scale + PLAYER_RADIUS });
   }
 

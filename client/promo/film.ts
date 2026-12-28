@@ -16,9 +16,9 @@ import { Tasks } from '../src/tasks.ts';
 import { type Grade, H, Lens, type View, W } from './lens.ts';
 
 const FPS = 30, q = new URLSearchParams(location.search), QUALITY = Number(q.get('n') ?? 12);
-const lens = new Lens(), world = new CollisionWorld(map), scene = buildScene(map, 16), sky = createSky();
+const lens = new Lens(), world = new CollisionWorld(map), scene = buildScene(map, 16, world.roads), sky = createSky();
 scene.add(sky);
-const trees = new Trees(scene, world.trees, 130), grass = new Turf(scene, map, false);
+const trees = new Trees(scene, world.trees, 130), grass = new Turf(scene, map, world, false);
 const tables = ZONES.map((z) => createMeetingTable(z.table)); scene.add(...tables);
 { // the yellow task boxes; the class also wants its buttons
   for (const id of ['use', 'task-close']) document.body.append(Object.assign(document.createElement('i'), { id, hidden: true }));

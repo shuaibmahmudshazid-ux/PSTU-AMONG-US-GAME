@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { character } from './characters.ts';
 import { SUN } from './sky.ts';
 
+const SIZE = 0.78; // people beside doors, trees and roads
 const SHADOW = 0.15; // above the grass
 
 /** Three steps of light, like a drawing. */
@@ -49,8 +50,8 @@ export class PlayerModel {
     this.limbs[2].rotation.z = 0.32; this.limbs[3].rotation.z = -0.32; // clear of wide skirts and capes
     const shadow = this.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.14, depthWrite: false })); // only the feet; the rest is the cast shadow
     shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = SHADOW;
-    this.root.add(this.body, shadow);
+    shadow.position.y = SHADOW / SIZE;
+    this.root.add(this.body, shadow); this.root.scale.setScalar(SIZE);
     for (const part of [this.body.children[0] as THREE.Mesh, ...this.limbs]) {
       const m = new THREE.Mesh(part.geometry, this.flat);
       m.frustumCulled = false; m.renderOrder = 3; m.layers.set(1); // not in the mirror of the ponds
@@ -87,14 +88,14 @@ export class PlayerModel {
     if (moving) {
       const diff = Math.atan2(Math.sin(heading - this.root.rotation.y), Math.cos(heading - this.root.rotation.y));
       this.root.rotation.y += diff * (1 - Math.exp(-14 * dt));
-      this.phase += dt * (4 + speed * 1.3);
+      this.phase += dt * (4 + speed * 1.5);
     }
     this.floor.value = this.root.position.y - air;
     const flying = air > 0.04;
     if (flying) this.flying = Math.max(this.flying, air);
     else if (this.flying) { this.dip = Math.min(0.16, this.flying * 0.2); this.flying = 0; }
     this.dip = THREE.MathUtils.damp(this.dip, 0, 9, dt);
-    this.shadow.position.y = SHADOW - air;
+    this.shadow.position.y = (SHADOW - air) / SIZE;
     this.shadow.scale.setScalar(1 - Math.min(0.4, air * 0.35));
     const swing = moving ? Math.sin(this.phase) * Math.min(0.9, 0.3 + speed * 0.08) : 0;
     this.limbs.forEach((l, i) => {

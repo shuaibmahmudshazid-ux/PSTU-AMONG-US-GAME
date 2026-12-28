@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clock, moveSun, setTwilight, SKY } from './sky.ts';
+import { clock, daylight, moveSun, setTwilight, SKY } from './sky.ts';
 import { getGatePbrKit, updateCampusEnvMap, windowGlow } from './pbr.ts';
 import { POLES } from '../../shared/roadside.ts';
 import { LAMPS, NORTH_POLES } from '../../shared/campus-props.ts';
@@ -335,6 +335,7 @@ export class Environment {
     const isRain = this.activeWeather === 'rain';
 
     this.turnSun();
+    daylight.value = isNight ? 0.3 : isSunset || isSunrise ? 0.7 : 1;
 
     // 1. Sky uniforms & reflection envMap (updates all PBR windows, metals & roads in <0.5ms!)
     this.skyUniforms.nightMix.value = isNight ? 1 : 0;

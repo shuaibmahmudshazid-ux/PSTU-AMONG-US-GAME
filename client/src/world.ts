@@ -19,6 +19,7 @@ import { addGround, afterGround, trimBuried } from './ground.ts';
 import { createBazaar } from './bazaar.ts';
 import { createCampusDetails } from './campus.ts';
 import { createSherEBanglaHall } from './sher-e-bangla.ts';
+import type { RoadShape } from '../../shared/roads.ts';
 import { SKY, SUN } from './sky.ts';
 
 const area = (ring: Pt[]) => ring.reduce((s, [x, z], i) => {
@@ -182,7 +183,7 @@ function addLandmarks(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
   scene.add(createRoadside(), createCampusDetails(), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBazaar(map));
 }
 
-export function buildScene(map: GameMap, maxAnisotropy: number): THREE.Scene {
+export function buildScene(map: GameMap, maxAnisotropy: number, roads: Map<string, RoadShape>): THREE.Scene {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 110, 560);
@@ -197,7 +198,7 @@ export function buildScene(map: GameMap, maxAnisotropy: number): THREE.Scene {
   scene.add(...bridges);
   scene.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.castShadow = o.receiveShadow = true; });
   for (const bridge of bridges) bridge.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) { afterGround(o); trimBuried(map, o); } });
-  addGround(scene, map, maxAnisotropy);
+  addGround(scene, map, maxAnisotropy, roads);
   // Nothing built here ever moves (but the sun with its shadow does): its matrices are worked out once, not in every frame.
   scene.updateMatrixWorld(true);
   for (const root of scene.children) if (root !== sun && root !== sun.target) root.traverse((o) => { o.matrixAutoUpdate = false; });

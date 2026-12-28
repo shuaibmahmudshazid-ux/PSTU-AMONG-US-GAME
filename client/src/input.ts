@@ -6,7 +6,7 @@ export class Input {
   enabled = true;
   yaw = 0;
   pitch = 0.28;
-  distance = 5.5;
+  distance = 5;
   sense = Number(localStorage.getItem(SENSE)) || 1; // how fast the camera turns
   onMap = () => {};
   private keys = new Set<string>();

@@ -2,33 +2,19 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap, Pt } from '../../shared/map.ts';
 import { MINAR, minarPose } from '../../shared/shahid-minar.ts';
-import { campusEnvMap, getGatePbrKit } from './pbr.ts';
+import { campusEnvMap } from './pbr.ts';
+import { BushBatch } from './trees.ts';
 
-const RED = 0xd8232a, STEEL = 0xc4cacd;
+const CLAY = 0xbd7055, RED = 0xb3241f, SUN = 0xa32c2a, FLOOR = 0xc9b8a6, KERB = 0x9a4a38;
 
-/** The three curved walls, seen from the front. Each edge runs from the ground up to the tip. */
-const WALLS: { left: Pt[]; right: Pt[]; z: number; hole?: Pt[] }[] = [
-  {
-    z: -0.05,
-    left: [[-2.45, 0], [-2.42, 2.2], [-2.55, 5.0]],
-    right: [[-1.4, 0], [-1.45, 0.5], [-1.93, 1.85], [-2.18, 3.5], [-2.3, 5.1]],
-  },
-  {
-    z: -0.35,
-    left: [[-1.1, 0], [-1.05, 0.45], [-0.5, 1.35], [-0.1, 2.5], [0.1, 3.8], [0.25, 5.05]],
-    right: [[0.8, 0], [0.72, 2.5], [0.6, 5.2]],
-  },
-  {
-    z: 0.4,
-    left: [[-0.95, 0], [-0.85, 0.5], [0, 1.2], [0.85, 2.0], [1.55, 3.05], [2.05, 4.2], [2.45, 5.4], [2.8, 6.05]],
-    right: [[3.17, 0], [3.1, 2.85], [2.95, 4.8], [2.9, 6.05]],
-    hole: [[1.4, 0.7], [2.1, 0.7], [2.1, 1.8]],
-  },
-];
-const THICKNESS = 0.55, TIP = 0.26;
+// Right wing from the front. The inner edge sweeps from the low end beside the pillar up to the tip.
+const SWEEP: Pt[] = [[0.4, 1.09], [1.17, 1.7], [1.71, 2.5], [2.09, 3.67], [2.39, 5.03], [2.72, 6.12]];
+const TIP: Pt = [3.18, 6.6], FOOT = 3.9;
+const HOLE: Pt[] = [[1.78, 0.91], [2.2, 1.36], [2.4, 1.9], [2.47, 2.52]]; // its curved side, from the lower corner up
 
-const smooth = (pts: Pt[]) => new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(20);
+const curve = (pts: Pt[], n = 24) => new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(n);
 
+/** The Shahid Minar: two sail-shaped wings and between them a pillar with the red sun. */
 export function createShahidMinar(map: GameMap): THREE.Group | null {
   const pose = minarPose(map);
   if (!pose) return null;
@@ -36,66 +22,62 @@ export function createShahidMinar(map: GameMap): THREE.Group | null {
   group.position.set(pose.at[0], 0, pose.at[1]);
   group.rotation.y = pose.angle;
 
-  const bricks: THREE.BufferGeometry[] = [], solids: THREE.BufferGeometry[] = [];
-  const scaleUv = (g: THREE.BufferGeometry, u: number, v: number, from = 0, to = g.attributes.uv.count) => {
-    for (let i = from; i < to; i++) g.attributes.uv.setXY(i, g.attributes.uv.getX(i) * u, g.attributes.uv.getY(i) * v);
-  };
-  const solid = (g: THREE.BufferGeometry, color: number) => {
-    const flat = g.index ? g.toNonIndexed() : g;
-    const c = new THREE.Color(color), n = flat.attributes.position.count;
-    flat.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
-    solids.push(flat);
+  const parts: THREE.BufferGeometry[] = [], { thickness: T, turn, inner, pillar: P, height: H, disc, radius } = MINAR;
+  /** `fade`: weather darkens the foot and the upper edges a little. */
+  const add = (g: THREE.BufferGeometry, hex: number, fade = false) => {
+    const flat = g.index ? g.toNonIndexed() : g, p = flat.attributes.position, c = new THREE.Color(hex), color: number[] = [];
+    for (let i = 0; i < p.count; i++) { const k = fade ? 0.78 + 0.22 * THREE.MathUtils.smoothstep(p.getY(i), 0, 1.6) : 1; color.push(c.r * k, c.g * k, c.b * k); }
+    flat.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+    flat.deleteAttribute('uv'); flat.computeVertexNormals();
+    parts.push(flat);
   };
 
-  // Oval steps.
-  for (let i = 0; i < MINAR.steps; i++) {
-    const rx = MINAR.radiusX - i * MINAR.stepDepth, rz = MINAR.radiusZ - i * MINAR.stepDepth, h = MINAR.stepHeight;
-    const g = new THREE.CylinderGeometry(1, 1, h, 48);
-    const side = 49 * 2; // vertices of the curved side come first
-    scaleUv(g, Math.PI * (rx + rz), h / 0.6, 0, side);
-    scaleUv(g, rx * 2, (rz * 2) / 0.6, side);
-    bricks.push(g.scale(rx, 1, rz).translate(0, h * (i + 0.5), 0).toNonIndexed());
-  }
-  const floor = MINAR.steps * MINAR.stepHeight;
-
-  for (const w of WALLS) {
-    const outline = [...smooth(w.left), ...smooth(w.right).reverse()];
+  const sweep = curve(SWEEP), hole = curve(HOLE, 12);
+  const outline = [new THREE.Vector2(inner, 0), ...sweep, new THREE.Vector2(...TIP), new THREE.Vector2(FOOT, 0)];
+  for (const side of [1, -1]) {
+    const place = (g: THREE.BufferGeometry) => {
+      g.translate(-inner, 0, -T / 2).applyMatrix4(new THREE.Matrix4().makeRotationY(-turn)).translate(inner, 0.05, 0);
+      if (side < 0) { // the left wing is its mirror image; the corners of each triangle have to change order too
+        g = g.index ? g.toNonIndexed() : g;
+        const p = g.attributes.position;
+        for (let i = 0; i < p.count; i += 3) {
+          const v = [0, 2, 1].map((k) => [-p.getX(i + k), p.getY(i + k), p.getZ(i + k)]);
+          v.forEach(([x, y, z], k) => p.setXYZ(i + k, x, y, z));
+        }
+      }
+      return g;
+    };
     const shape = new THREE.Shape(outline);
-    if (w.hole) shape.holes.push(new THREE.Path(w.hole.map(([x, y]) => new THREE.Vector2(x, y))));
-    const body = new THREE.ExtrudeGeometry(shape, { depth: THICKNESS, bevelEnabled: false });
-    scaleUv(body, 1, 1 / 0.6);
-    bricks.push(body.translate(0, floor, w.z - THICKNESS / 2));
-
-    // Red tip: the same outline above a cut line, a little thicker than the wall.
-    const cut = Math.max(...outline.map((p) => p.y)) - TIP;
-    const tip: THREE.Vector2[] = [];
-    outline.forEach((b, i) => {
-      const a = outline.at(i - 1)!;
-      if (a.y > cut !== b.y > cut) tip.push(a.clone().lerp(b, (cut - a.y) / (b.y - a.y)));
-      if (b.y > cut) tip.push(b);
-    });
-    const mid = tip.reduce((s, p) => s + p.x, 0) / tip.length;
-    const grown = tip.map((p) => new THREE.Vector2(p.x + Math.sign(p.x - mid) * 0.015, p.y + (p.y > cut + 0.01 ? 0.015 : 0)));
-    solid(new THREE.ExtrudeGeometry(new THREE.Shape(grown), { depth: THICKNESS + 0.02, bevelEnabled: false })
-      .translate(0, floor, w.z - THICKNESS / 2 - 0.01), RED);
+    shape.holes.push(new THREE.Path([...hole, new THREE.Vector2(2.6, 0.91)]));
+    add(place(new THREE.ExtrudeGeometry(shape, { depth: T, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 })), CLAY, true);
+    // Red tip, a hair thicker than the wing
+    const cut = 6.05, onEdge = TIP[0] + ((FOOT - TIP[0]) * (TIP[1] - cut)) / TIP[1];
+    const tip = [new THREE.Vector2(2.67, cut), new THREE.Vector2(2.70, 6.15), new THREE.Vector2(TIP[0], TIP[1] + 0.03), new THREE.Vector2(onEdge + 0.03, cut)];
+    add(place(new THREE.ExtrudeGeometry(new THREE.Shape(tip), { depth: T + 0.07, bevelEnabled: false }).translate(0, 0, -0.035)), RED);
   }
 
-  // The red sun behind the walls.
-  solid(new THREE.CylinderGeometry(0.98, 0.98, 0.1, 40).rotateX(Math.PI / 2).translate(0.55, floor + 2.55, -0.72), RED);
+  // The pillar, and the sun around it: both faces of the disc are free
+  add(new THREE.BoxGeometry(P, H - 0.45, P).translate(0, (H - 0.45) / 2 + 0.05, 0), CLAY, true);
+  add(new THREE.BoxGeometry(P + 0.03, 0.45, P + 0.03).translate(0, H - 0.18, 0), RED);
+  add(new THREE.CylinderGeometry(disc.r, disc.r, P + 0.16, 56).rotateX(Math.PI / 2).translate(0, disc.y, 0), SUN);
 
-  // Flag poles and rails to the left of the steps.
-  const pole = (x: number, z: number, h: number, r: number) => solid(new THREE.CylinderGeometry(r, r, h, 8).translate(x, h / 2, z), STEEL);
-  const rail = (x0: number, x1: number, y: number, z: number) =>
-    solid(new THREE.CylinderGeometry(0.025, 0.025, x1 - x0, 6).rotateZ(Math.PI / 2).translate((x0 + x1) / 2, y, z), STEEL);
-  pole(-5.6, 5.4, 9, 0.06); pole(-8.6, 5.4, 9, 0.06);
-  for (const [z, h] of [[4.4, 4.2], [6.2, 3.6]]) {
-    pole(-5, z, h, 0.04); pole(-9.2, z, h, 0.04);
-    rail(-9.2, -5, h - 0.05, z);
+  // Round floor with a kerb, level enough to walk on
+  add(new THREE.CylinderGeometry(radius, radius, 0.06, 56).translate(0, 0.03, 0), FLOOR);
+  add(new THREE.RingGeometry(radius - 0.28, radius, 56).rotateX(-Math.PI / 2).translate(0, 0.068, 0), KERB);
+
+  const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.02, envMap: campusEnvMap(), envMapIntensity: 0.28 }));
+  group.add(mesh);
+
+  // Low flowers around the floor, open towards the playground and at the back
+  const bushes = new BushBatch(), petals = [0xd8352c, 0xf0a020, 0xe0559a];
+  for (let i = 0; i < 44; i++) {
+    const a = (i / 44) * Math.PI * 2, away = Math.min(Math.abs(Math.sin(a / 2)), Math.abs(Math.cos(a / 2))); // a = 0 is the front
+    if (away < 0.3) continue;
+    const x = Math.sin(a) * (radius + 0.42), z = Math.cos(a) * (radius + 0.42);
+    bushes.bush(x, 0.24, z, 0.34, 0x3b6a2c, 3);
+    if (i % 2) bushes.bush(x, 0.47, z, 0.12, petals[i % 3], 2);
   }
-
-  const kit = getGatePbrKit();
-  const add = (parts: THREE.BufferGeometry[], material: THREE.Material) => group.add(new THREE.Mesh(mergeGeometries(parts), material));
-  add(bricks, kit.terracotta);
-  add(solids, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.22, envMap: campusEnvMap(), envMapIntensity: 0.75 }));
+  const flowers = bushes.mesh();
+  if (flowers) group.add(flowers);
   return group;
 }
