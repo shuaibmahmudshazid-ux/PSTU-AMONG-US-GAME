@@ -38,6 +38,7 @@ export class Lobby {
       $('tour-copy').textContent = text;
       setTimeout(() => { $('tour-copy').textContent = tr('লিংক কপি', 'Copy link'); }, 3500);
     });
+    if (matchMedia('(pointer: coarse)').matches) { $('tour-chat-body').hidden = true; $('tour-chat-toggle').textContent = '+'; } // small screens start with the chat folded
     $('tour-chat-toggle').addEventListener('click', () => {
       const body = $('tour-chat-body');
       body.hidden = !body.hidden;

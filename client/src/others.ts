@@ -4,12 +4,16 @@ import { COLORS } from '../../shared/game.ts';
 import { tr } from './lang.ts';
 import type { NetPlayer } from './net.ts';
 import { PlayerModel } from './player.ts';
+import { SUN } from './sky.ts';
 
 const DELAY = 120;       // ms; others are drawn slightly in the past, between two known positions
 const NAME_RANGE = 45, DRAW_RANGE = 260;
 
 interface Sample { t: number; x: number; y: number; z: number; heading: number }
-interface Other { model: PlayerModel; tag: HTMLElement; color: number; wear: number; samples: Sample[]; x: number; z: number; speed: number; seen: boolean; look: number; alive: boolean }
+interface Other { model: PlayerModel; tag: HTMLElement; color: number; wear: number; samples: Sample[]; x: number; z: number; speed: number; seen: boolean; look: number; alive: boolean; sunny: boolean }
+
+/** Does no building stand between this place and the sun? */
+export const inSun = (world: CollisionWorld, x: number, y: number, z: number) => world.clearFraction([x, y + 1, z], [x + SUN.x * 70, y + 1 + SUN.y * 70, z + SUN.z * 70]) === 1;
 
 /** Bodies and name tags of the other players. */
 export class Others {
@@ -31,7 +35,7 @@ export class Others {
         const model = new PlayerModel(COLORS[p.color], p.look), tag = document.createElement('span');
         this.scene.add(model.root); this.tags.append(tag);
         model.root.rotation.y = p.heading;
-        o = { model, tag, color: p.color, wear: p.look, samples: [], x: p.x, z: p.z, speed: 0, seen: false, look: 0, alive: true };
+        o = { model, tag, color: p.color, wear: p.look, samples: [], x: p.x, z: p.z, speed: 0, seen: false, look: 0, alive: true, sunny: true };
         this.all.set(id, o);
       }
       if (o.alive !== p.alive) o.model.ghost(!(o.alive = p.alive));
@@ -71,7 +75,10 @@ export class Others {
       const there = o.alive || ghosts; // the living never see a ghost
       root.visible = there && d < DRAW_RANGE;
       root.position.set(nx, y, nz);
+      if (root.visible) o.model.shaded(o.alive && d < 45);
       if (root.visible) o.model.update(dt, o.speed, b.heading, y - this.world.floorAt(nx, nz, y));
+      if (o.look - dt <= 0) o.sunny = inSun(this.world, nx, y, nz);
+      o.model.sunlit(o.sunny, dt);
       // Names never show through walls: that would give away who hides where.
       if ((o.look -= dt) <= 0) { o.look = 0.15; o.seen = d < NAME_RANGE && this.world.clearFraction([x, 1.7, z], [nx, 1.7, nz]) === 1; }
       this.v.set(nx, y + 2.25, nz).project(camera);

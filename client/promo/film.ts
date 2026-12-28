@@ -8,7 +8,7 @@ import { ZONES } from '../../shared/zones.ts';
 import { buildScene } from '../src/world.ts';
 import { clock, createSky, SUN } from '../src/sky.ts';
 import { Trees } from '../src/trees.ts';
-import { Grass } from '../src/grass.ts';
+import { Turf } from '../src/turf.ts';
 import { PlayerModel } from '../src/player.ts';
 import { createMeetingTable } from '../src/meeting-table.ts';
 import { ZoneFence } from '../src/zone-fence.ts';
@@ -18,7 +18,7 @@ import { type Grade, H, Lens, type View, W } from './lens.ts';
 const FPS = 30, q = new URLSearchParams(location.search), QUALITY = Number(q.get('n') ?? 12);
 const lens = new Lens(), world = new CollisionWorld(map), scene = buildScene(map, 16), sky = createSky();
 scene.add(sky);
-const trees = new Trees(scene, world.trees, 130), grass = new Grass(scene, map, world, 16000);
+const trees = new Trees(scene, world.trees, 130), grass = new Turf(scene, map, false);
 const tables = ZONES.map((z) => createMeetingTable(z.table)); scene.add(...tables);
 { // the yellow task boxes; the class also wants its buttons
   for (const id of ['use', 'task-close']) document.body.append(Object.assign(document.createElement('i'), { id, hidden: true }));
@@ -300,7 +300,7 @@ async function frame(n: number) {
     const t = local + ((i + 0.5) / count) * (0.5 / FPS), v = shot.view(t, t / last);
     cast.forEach((a) => a.step(bend(t), bend(t) - bend(played))); played = t;
     clock.value = 40 + time + ((i + 0.5) / count) * (0.5 / FPS);
-    if (!i) { const x = shot.far ? v.to[0] : (v.from[0] + v.to[0]) / 2, z = shot.far ? v.to[2] : (v.from[2] + v.to[2]) / 2; trees.update(v.from[0], v.from[2], false); if (!shot.far) grass.update(v.from[0] * 0.6 + v.to[0] * 0.4, v.from[2] * 0.6 + v.to[2] * 0.4, false); shadows(x, z, shot.reach ?? 50); sky.position.set(v.from[0], v.from[1], v.from[2]); }
+    if (!i) { const x = shot.far ? v.to[0] : (v.from[0] + v.to[0]) / 2, z = shot.far ? v.to[2] : (v.from[2] + v.to[2]) / 2; trees.update(v.from[0], v.from[2]); if (!shot.far) grass.update(v.from[0] * 0.6 + v.to[0] * 0.4, v.from[2] * 0.6 + v.to[2] * 0.4); shadows(x, z, shot.reach ?? 50); sky.position.set(v.from[0], v.from[1], v.from[2]); }
     lens.shoot(scene, v, t, i, count);
   }
   lens.develop(grade, n);

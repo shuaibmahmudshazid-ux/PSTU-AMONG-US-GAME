@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clock, setTwilight, SKY } from './sky.ts';
+import { clock, moveSun, setTwilight, SKY } from './sky.ts';
 import { getGatePbrKit, updateCampusEnvMap, windowGlow } from './pbr.ts';
 import { POLES } from '../../shared/roadside.ts';
 import { LAMPS, NORTH_POLES } from '../../shared/campus-props.ts';
@@ -104,7 +104,7 @@ function createCampusLampVisuals(): { group: THREE.Group; poolMat: THREE.MeshBas
   const m = new THREE.Matrix4();
   NIGHT_LAMPS.forEach(([x, y, z, , , dist], i) => {
     const r = dist * 0.82;
-    m.makeScale(r, 1, r).setPosition(x, 0.045, z);
+    m.makeScale(r, 1, r).setPosition(x, 0.12, z); // above the grass
     pools.setMatrixAt(i, m);
     const hs = y > 5.0 ? 5.6 : 4.2;
     m.makeScale(hs, hs, hs).setPosition(x, y > 5.0 ? 7.65 : y, z);
@@ -244,6 +244,8 @@ export class Environment {
   activeTime: ActiveTime = 'day';
   activeWeather: ActiveWeather = 'clear';
   lampsOn = false;
+  sunMoved = true; // the shadows have to be drawn again
+  private lastSun = -Infinity;
 
   private snow: THREE.Points;
   private rain: THREE.Points;
@@ -332,6 +334,8 @@ export class Environment {
     const isSnow = this.activeWeather === 'snow';
     const isRain = this.activeWeather === 'rain';
 
+    this.turnSun();
+
     // 1. Sky uniforms & reflection envMap (updates all PBR windows, metals & roads in <0.5ms!)
     this.skyUniforms.nightMix.value = isNight ? 1 : 0;
     this.skyUniforms.sunsetMix.value = isSunset || isSunrise ? 1 : 0;
@@ -398,6 +402,15 @@ export class Environment {
     (this.rain.material as THREE.ShaderMaterial).uniforms.uNight.value = isNight ? 1 : 0;
   }
 
+  /** Puts the sun (at night the moon) where the clock says. A time chosen in the settings has its own hour. */
+  private turnSun(now = new Date()) {
+    this.lastSun = performance.now();
+    const clockHour = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600, time = this.activeTime;
+    const real = this.timeMode === 'auto' || resolveTime('auto', now) === time;
+    moveSun(real ? clockHour : { sunrise: 6.9, day: 10, sunset: 16.9, night: 22 }[time], now, { sunrise: 11, day: 24, sunset: 11, night: 30 }[time], time === 'night');
+    this.sunMoved = true;
+  }
+
   update(camera: THREE.PerspectiveCamera) {
     const camPos = camera.position;
     if (this.activeWeather === 'snow') {
@@ -426,6 +439,7 @@ export class Environment {
     }
     // Re-check real local clock every 30 seconds in Auto mode
     const now = performance.now();
+    if (now - this.lastSun > 60_000) this.turnSun(); // a quarter of a degree
     if (this.timeMode === 'auto' && now - this.lastCheck > 30000) {
       this.lastCheck = now;
       if (resolveTime('auto') !== this.activeTime || resolveLamps('auto') !== this.lampsOn) void this.change();

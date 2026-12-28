@@ -5,18 +5,27 @@ html, body { margin: 0; width: 100%; height: 100dvh; overflow: hidden; backgroun
 #game:active { cursor: grabbing; }
 [hidden] { display: none !important; }
 #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+/* Name of the place somebody has just come to */
+#place { position: fixed; left: 50%; top: 16%; max-width: calc(100vw - 32px); transform: translateX(-50%); opacity: 0; pointer-events: none; text-align: center; font-size: 30px; font-weight: 700; line-height: 1.25; color: #fff; text-shadow: 0 2px 14px #000c, 0 1px 3px #000; }
+#place::after { content: ''; display: block; width: 90px; height: 3px; margin: 6px auto 0; border-radius: 3px; background: #ffc93c; }
+#place.show { animation: arrive 3.6s ease-out both; }
+@keyframes arrive { 0% { opacity: 0; transform: translate(-50%, 12px); } 12%, 72% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -6px); } }
+@media (pointer: coarse) { #place { top: 27%; font-size: 23px; } }
 #labels span { position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 6px; background: #14262ee0; font-size: 13px; font-weight: 600; white-space: nowrap; }
-#labels .gate { background: #a83a24; }
-#labels .place { background: #14262e99; font-weight: 400; font-size: 12px; }
-#info { position: fixed; left: calc(12px + var(--sal)); top: calc(12px + var(--sat)); max-width: calc(100vw - 180px - var(--sal) - var(--sar)); padding: 8px 12px; border-radius: 8px; background: #14262ee0; pointer-events: none; }
-#info strong, #info span { display: block; }
-#info span { font-size: 12px; color: #c4d6dd; }
 #minimap { position: fixed; right: calc(12px + var(--sar)); top: calc(12px + var(--sat)); width: 180px; height: 180px; border-radius: 10px; border: 2px solid #14262e; cursor: pointer; }
+#run span { display: block; }
+#run small { font-weight: 400; font-size: 12px; line-height: 1; }
 #run.on { background: #ff9d47; }
 #help { position: fixed; left: calc(12px + var(--sal)); bottom: calc(12px + var(--sab)); padding: 6px 10px; border-radius: 8px; background: #14262ecc; font-size: 13px; pointer-events: none; }
 footer { position: fixed; right: calc(12px + var(--sar)); bottom: calc(8px + var(--sab)); padding: 2px 8px; border-radius: 6px; background: #14262ecc; font-size: 11px; }
 button { font: inherit; font-weight: 600; color: #14262e; background: #ffd35c; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; touch-action: none; }
-#stick { position: fixed; width: 120px; height: 120px; margin: -60px; border-radius: 50%; background: #14262e55; border: 2px solid #ffffff88; pointer-events: none; display: none; }
+#stick { position: fixed; width: 120px; height: 120px; margin: -60px; border-radius: 50%; background: #14262e55; border: 2px solid #ffffff88; pointer-events: none; display: none; opacity: .6; left: calc(88px + var(--sal)); bottom: calc(142px + var(--sab)); }
+#stick.held { opacity: 1; }
+#stick::before { content: ''; position: absolute; left: 50%; top: -20px; width: 12px; height: 12px; margin-left: -8px; border: solid #ffffffb0; border-width: 3px 0 0 3px; transform: rotate(45deg); }
+#stick.run { border-color: #ff9d47; box-shadow: 0 0 0 3px #ff9d4766; }
+#stick.run::before { border-color: #ff9d47; }
+#stick.run i { background: #ffb36b; }
+@media (pointer: coarse) { .inside #stick { display: block; } .in-lobby #stick:not(.held), .busy #stick { display: none; } }
 #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: #ffffffcc; }
 #run { display: block; position: fixed; right: calc(20px + var(--sar)); bottom: calc(146px + var(--sab)); width: 68px; height: 68px; border-radius: 50%; padding: 0; }
 #jump { display: none; position: fixed; right: calc(20px + var(--sar)); bottom: calc(168px + var(--sab)); width: 76px; height: 76px; border-radius: 50%; padding: 0; }
@@ -25,6 +34,9 @@ button { font: inherit; font-weight: 600; color: #14262e; background: #ffd35c; b
 #bigmap-text { flex: 1; }
 :is(#map-in, #map-out) { width: 44px; padding: 4px 0; font-size: 22px; line-height: 1; }
 #bigcanvas { flex: 1; min-height: 0; width: 100%; cursor: grab; touch-action: none; }
+#map-go { position: absolute; left: 50%; bottom: calc(24px + var(--sab)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; max-width: calc(100% - 32px); padding: 10px 12px 10px 18px; border-radius: 12px; background: #14262ef2; box-shadow: 0 6px 24px #0008; }
+#map-go[hidden] { display: none; }
+#map-travel { flex: none; }
 #bigcanvas.travel { cursor: crosshair; }
 body:not(.in-game) #help-game { display: none; }
 #tags { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
@@ -32,7 +44,7 @@ body:not(.in-game) #help-game { display: none; }
 #tags .offline { opacity: .6; }
 .panel { position: fixed; background: #14262ef2; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 24px); overflow-y: auto; }
 /* The first page is a student ID card, held up in front of the campus. */
-body:not(.inside) :is(#minimap, #info, #run, #jump, #help, #labels, #tasks) { display: none; }
+body:not(.inside) :is(#minimap, #place, #run, #jump, #help, #labels, #tasks) { display: none; }
 body.loaded > *:not(#loader) { opacity: 1; transition: opacity .35s ease-out; }
 #home { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(370px, calc(100vw - 24px - var(--sal) - var(--sar))); max-height: calc(100dvh - 24px - var(--sat) - var(--sab)); padding: 0; gap: 0; border-radius: 20px; background: #0a1550; scrollbar-width: none;
   box-shadow: 0 0 0 2px #45d5ff, 0 0 34px 4px #2a8cff99, 0 0 90px 10px #7a2cff66, 0 0 0 100vmax #060b2a8c; }
@@ -141,7 +153,6 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
 #lost { position: fixed; left: 50%; top: 60px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: #a83a24; font-weight: 600; white-space: nowrap; }
 #leave { position: fixed; left: calc(12px + var(--sal)); top: calc(12px + var(--sat)); height: 42px; padding: 0 12px 0 9px; display: inline-flex; align-items: center; gap: 6px; z-index: 2; white-space: nowrap; }
 #leave svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.inside #info { left: calc(144px + var(--sal)); }
 #role { padding: 1px 8px; border-radius: 6px; }
 #role.good, #reveal.good { background: #1f6f8b; }
 #role.bad, #reveal.bad { background: #a8241f; }
@@ -281,14 +292,11 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
   #jump { display: block; }
   #leave { height: 36px; padding: 0 10px 0 8px; font-size: 13px; }
   #leave svg { width: 18px; height: 18px; }
-  .inside #info { left: calc(12px + var(--sal)); top: calc(54px + var(--sat)); max-width: calc(100vw - 152px - var(--sal) - var(--sar)); }
   #minimap { width: 120px; height: 120px; }
-  #info { max-width: calc(100vw - 152px - var(--sal) - var(--sar)); }
   #sound-solo { top: calc(140px + var(--sat)); right: calc(12px + var(--sar)); }
   #options-solo { top: calc(140px + var(--sat)); right: calc(64px + var(--sar)); }
   #hud { top: auto; bottom: calc(34px + var(--sab)); left: calc(12px + var(--sal)); transform: none; font-size: 13px; }
   .side { left: calc(12px + var(--sal)); width: min(250px, calc(100vw - 150px - var(--sal) - var(--sar))); top: calc(56px + var(--sat)); max-height: calc(100dvh - 68px - var(--sat) - var(--sab)); }
-  .in-lobby #info { display: none; }
   #room-code { font-size: 24px; }
   .side .row { flex-wrap: wrap; }
   #colors { grid-template-columns: repeat(5, 1fr); }
@@ -302,11 +310,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
   #tasks { left: calc(12px + var(--sal)); width: min(200px, calc(100vw - 156px - var(--sal) - var(--sar))); padding: 8px 10px; font-size: 13px; }
   #tasks small { font-size: 11px; }
   /* The map must stay visible behind everything on a small screen. */
-  #info, #tasks, #hud, footer { background: #14262e59; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+  #tasks, #hud, footer { background: #14262e59; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
   #tasks, #hud { color: #fff; }
-  #info { padding: 4px 9px; }
-  #info strong { font-size: 13px; }
-  #info span, #stats { display: none; }
+  #stats { display: none; }
   footer { display: none; }
   #tasks { top: calc(86px + var(--sat)); width: min(180px, calc(100vw - 156px - var(--sal) - var(--sar))); padding: 5px 9px; font-size: 12px; pointer-events: auto; cursor: pointer; }
   #tasks small { color: #fff; }
@@ -316,8 +322,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
   #tasks-meter { height: 5px; margin: 3px 0; background: #0d1b2199; }
   #tasks li { margin-top: 3px; }
   #tasks:not(.open) li:not(:first-child), #tasks:not(.open) #tasks-note { display: none; }
-  #labels span, #labels .place { padding: 0; background: none; font-size: 11px; font-weight: 600; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
-  #labels .gate { color: #ffc7b5; }
+  #labels span { padding: 0; background: none; font-size: 11px; font-weight: 600; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
   #labels .meeting { color: #ff9d92; background: none; }
   #meeting { padding: 12px; height: calc(100dvh - 24px); }
   #meeting h2 { font-size: 18px; }
@@ -368,3 +373,14 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-off
 #tour-chat-form { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
 #tour-chat-text { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(0, 0, 0, 0.35); color: #fff; font-size: 12.5px; }
 #tour-chat-form button { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+/* On phones the lower left belongs to the stick: the chat moves up, beside the map. */
+@media (pointer: coarse) {
+  #tour-chat { left: calc(12px + var(--sal)); top: calc(56px + var(--sat)); bottom: auto; width: min(270px, calc(100vw - 160px)); }
+  #tour-chat-log { max-height: 96px; }
+  #tour-bar { left: calc(12px + var(--sal)); top: calc(96px + var(--sat)); transform: none; max-width: calc(100vw - 190px); padding: 4px 6px 4px 12px; font-size: 12px; }
+  #tour-bar button { flex: none; }
+}
+@media (pointer: coarse) and (max-height: 480px) {
+  #tour-bar { left: calc(136px + var(--sal)); top: calc(12px + var(--sat)); max-width: 330px; }
+  #stick { bottom: calc(130px + var(--sab)); }
+}

@@ -34,7 +34,7 @@ export const TASKS: Task[] = [
   { id: 'adhouse', zone: 'library', place: ['এডি হাউস', 'Ad. house'], title: ['পানির ট্যাংক ভরো', 'Fill the water tank'], kind: 'fill', at: [-135, -73], a: 3.08 },
   { id: 'csesouth', zone: 'library', place: ['সিএসইর দক্ষিণ পাশ', 'South of CSE'], title: ['ল্যাবের কোড দাও', 'Enter the lab code'], kind: 'code', at: [-160, -27], a: 0 },
   { id: 'field', zone: 'field', place: ['খেলার মাঠ', 'Playground'], title: ['ফ্লাডলাইট ঠিক করো', 'Adjust the floodlight'], kind: 'aim', at: [-247.6, 5.4], a: 1.57 },
-  { id: 'hall', zone: 'field', place: ['জিয়া হল', 'Zia Hall'], title: ['হলের কোড দাও', 'Enter the hall code'], kind: 'code', at: [-271.4, -126.2], a: -0.11 },
+  { id: 'hall', zone: 'field', place: ['শহীদ জিয়াউর রহমান হল', 'Shaheed Ziaur Rahman Hall'], title: ['হলের কোড দাও', 'Enter the hall code'], kind: 'code', at: [-271.4, -126.2], a: -0.11 },
   { id: 'south', zone: 'field', place: ['খেলার মাঠ (দক্ষিণ)', 'Playground (south)'], title: ['ঘাসে পানি দাও', 'Water the grass'], kind: 'fill', at: [-299, 18], a: 3.14 },
   { id: 'stand', zone: 'field', place: ['গ্যালারি', 'Gallery'], title: ['মাইকের তার জোড়া দাও', 'Wire the microphone'], kind: 'wires', at: [-283, -40], a: 1.57 },
   { id: 'west', zone: 'field', place: ['খেলার মাঠ (পশ্চিম)', 'Playground (west)'], title: ['খেলার জিনিস সাজাও', 'Sort the sports gear'], kind: 'order', at: [-343, -40], a: 1.57 },

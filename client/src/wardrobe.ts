@@ -71,7 +71,7 @@ export class Wardrobe {
     for (const [to, look] of list) {
       const w = to.width, h = Math.min(to.height, renderer.domElement.height);
       renderer.setViewport(0, 0, w / k, h / k); renderer.setScissor(0, 0, w / k, h / k);
-      const m = new PlayerModel(color, look);
+      const m = new PlayerModel(color, look); m.shaded(false);
       m.root.rotation.y = 0.35; this.scene.add(m.root);
       renderer.render(this.scene, this.camera);
       to.getContext('2d')!.drawImage(renderer.domElement, 0, renderer.domElement.height - h, w, h, 0, 0, w, to.height);

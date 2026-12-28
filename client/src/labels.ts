@@ -1,59 +1,52 @@
 import * as THREE from 'three';
-import type { GameMap, Pt } from '../../shared/map.ts';
+import type { Pt } from '../../shared/map.ts';
 import type { Text } from '../../shared/game.ts';
-import { onLang, placeName, say } from './lang.ts';
-import { labelHeight } from './world.ts';
+import { onLang, say } from './lang.ts';
 
-const MAX_VISIBLE = 9, MAX_PHONE = 4;
-const phone = matchMedia('(pointer: coarse), (max-width: 767px)'); // as in style.css
+const RANGE = 30;
 
-/** Place names as HTML, floating above the nearest named things. */
+/** Name tags as HTML, floating above the things of a game (the emergency buttons). Places have none: see PlaceName. */
 export class Labels {
-  private items: { el: HTMLElement; pos: THREE.Vector3; range: number; game: boolean; name: () => string }[] = [];
+  private items: { el: HTMLElement; pos: THREE.Vector3; name: Text }[];
   private v = new THREE.Vector3();
 
-  constructor(map: GameMap, private root: HTMLElement, extra: { name: Text; at: Pt; y: number }[] = []) {
-    const add = (name: () => string, cls: string, x: number, y: number, z: number, range: number, game = false) => {
-      if (!name()) return;
+  constructor(root: HTMLElement, things: { name: Text; at: Pt; y: number }[]) {
+    this.items = things.map(({ name, at, y }) => {
       const el = document.createElement('span');
-      el.className = cls; el.textContent = name(); el.hidden = true;
+      el.className = 'meeting'; el.textContent = say(name); el.hidden = true;
       root.append(el);
-      this.items.push({ el, pos: new THREE.Vector3(x, y, z), range, game, name });
-    };
-    for (const b of map.buildings) add(() => placeName(b.name), 'building', b.center[0], labelHeight(b), b.center[1], b.kind === 'other' ? 60 : 130);
-    for (const w of map.water) add(() => placeName(w.name), 'water', w.center[0], 1.5, w.center[1], 90);
-    for (const a of map.areas) add(() => placeName(a.name), 'area', a.center[0], 2, a.center[1], 90);
-    for (const p of map.points) add(() => placeName(p.name), p.kind, p.at[0], p.kind === 'place' ? 2.5 : 9.5, p.at[1], p.kind === 'place' ? 35 : 130);
-    for (const e of extra) add(() => say(e.name), 'meeting', e.at[0], e.y, e.at[1], 30, true);
-    onLang(() => { for (const i of this.items) i.el.textContent = i.name(); });
+      return { el, pos: new THREE.Vector3(at[0], y, at[1]), name };
+    });
+    onLang(() => { for (const i of this.items) i.el.textContent = say(i.name); });
   }
 
-  update(camera: THREE.Camera, x: number, z: number, game: boolean) { // game: names of the things of a game too
-    // Read once: asking for the size after moving a label makes the browser lay out the page again.
-    const width = this.root.clientWidth, height = this.root.clientHeight;
-    const shown = this.items
-      .map((i) => ({ i, d: Math.hypot(i.pos.x - x, i.pos.z - z) }))
-      .filter(({ i, d }) => d < i.range && (game || !i.game) && this.v.copy(i.pos).project(camera).z < 1 && Math.abs(this.v.x) < 1 && Math.abs(this.v.y) < 1)
-      .sort((a, b) => a.d - b.d)
-      .slice(0, phone.matches ? MAX_PHONE * 3 : MAX_VISIBLE);
-    const visible = new Set<object>(), boxes: number[][] = [];
-    for (const { i } of shown) {
-      if (phone.matches && visible.size >= MAX_PHONE) break;
-      if (phone.matches) { // skip a name that would cover one already placed
-        this.v.copy(i.pos).project(camera);
-        const x = this.v.x * width / 2, y = this.v.y * height / 2, w = i.el.textContent!.length * 4 + 10;
-        if (boxes.some((b) => Math.abs(b[0] - x) < b[2] + w && Math.abs(b[1] - y) < 26)) continue;
-        boxes.push([x, y, w]);
-      }
-      visible.add(i);
-    }
-    for (const i of this.items) {
-      const hidden = !visible.has(i);
-      if (i.el.hidden !== hidden) i.el.hidden = hidden;
-      if (hidden) continue;
-      this.v.copy(i.pos).project(camera);
-      const px = (this.v.x * 0.5 + 0.5) * width, py = (0.5 - this.v.y * 0.5) * height;
-      i.el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
+  update(camera: THREE.Camera, x: number, z: number, game: boolean) {
+    for (const { el, pos } of this.items) {
+      const seen = game && Math.hypot(pos.x - x, pos.z - z) < RANGE && this.v.copy(pos).project(camera).z < 1 && Math.abs(this.v.x) < 1 && Math.abs(this.v.y) < 1;
+      if (el.hidden === seen) el.hidden = !seen;
+      if (seen) el.style.transform = `translate(${((this.v.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px, ${((0.5 - this.v.y * 0.5) * innerHeight).toFixed(1)}px) translate(-50%, -50%)`;
     }
   }
+}
+
+/** The name of a place appears for a few seconds when the player comes there, and fades away. */
+export class PlaceName {
+  private here = '';
+  private shown = '';
+  private times = new Map<string, number>();
+  constructor(private el: HTMLElement) { onLang(() => { this.here = this.shown = ''; this.times.clear(); }); }
+
+  /** About twice a second. The same name has to come twice: someone running past a corner is not there. */
+  at(name: string) {
+    const now = performance.now(), sure = name === this.here;
+    this.here = name;
+    if (!sure || !name || name === this.shown) return;
+    this.shown = name;
+    if (now - (this.times.get(name) ?? -Infinity) < 30_000) return; // going to and fro
+    this.times.set(name, now);
+    this.el.textContent = name;
+    this.el.classList.remove('show'); void this.el.offsetWidth; this.el.classList.add('show'); // starts the animation again
+  }
+  /** On the first page: the next walk begins with a name. */
+  forget() { this.here = this.shown = ''; this.times.clear(); this.el.classList.remove('show'); }
 }

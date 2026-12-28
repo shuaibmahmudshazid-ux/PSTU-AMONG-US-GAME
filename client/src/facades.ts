@@ -363,11 +363,11 @@ export function createDetails(roofOf: (id: string) => number): THREE.Group {
     const y = roofOf(AGRI);
     tank(-147, 24, y, 5, 4.5, 0x8a4a38); tank(-60, 31, y, 5, 4, 0x8a4a38);
   }
-  { // Zia Hall (formerly Sher e Bangla Hall): name board on the roof edge
+  { // Shaheed Ziaur Rahman Hall (Zia Hall in the map data, formerly Sher e Bangla Hall): name board on the roof edge
     const y = roofOf(SHER[0]), f = front([-277.2, -128.9], [-0.11, 1]);
     f.solid([-1.6, 1.6], [3.6, y - 0.4], [-0.5, 0.45], 0xa65a44);
-    f.solid([-4.6, 4.6], [y - 0.5, y + 1.1], [0.2, 0.55], 0xf0ede4);
-    f.sign('জিয়া হল', 9, 1.4, 0, y + 0.3, 0.58, '#1c5c46', '#f0ede4');
+    f.solid([-6.5, 6.5], [y - 0.5, y + 1.1], [0.2, 0.55], 0xf0ede4);
+    f.sign('শহীদ জিয়াউর রহমান হল', 12.6, 1.4, 0, y + 0.3, 0.58, '#1c5c46', '#f0ede4');
     f.solid([-4, 4], [2.9, 3.3], [0, 3], 0x9fcfe0); f.door(3.6, 2.6, 0.5);
     for (const u of [-3.6, 3.6]) f.solid([u - 0.2, u + 0.2], [0, 2.9], [2.4, 2.8], 0xc3dbe2);
     tank(-281.5, -136, y, 4, 3, 0x8a5a48); tank(-271.5, -135, y, 4, 3, 0x8a5a48);

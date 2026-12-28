@@ -41,6 +41,9 @@ export interface MapPeer { name: string; x: number; z: number; heading: number; 
 
 export class MapView {
   onTeleport = (_x: number, _z: number) => {};
+  nameAt = (_x: number, _z: number) => '';
+  private pin: { x: number; z: number } | null = null; // chosen place; the button below the map goes there
+  private eye = 0; // where the camera looks
   travel = false; // a click takes the player there: while exploring, never in a game
   zone: PlayZone | null = null; // during a game
   marks: Pt[] = []; // open tasks
@@ -63,10 +66,17 @@ export class MapView {
     this.small = small.getContext('2d')!;
     this.big = bigCanvas.getContext('2d')!;
     small.addEventListener('click', () => this.toggle());
-    panel.querySelector('button')!.addEventListener('click', () => this.toggle());
+    panel.querySelector('#close')!.addEventListener('click', () => this.toggle());
     addEventListener('resize', () => { this.bigBase = null; if (this.open) this.drawBig(); });
     visualViewport?.addEventListener('resize', () => { this.bigBase = null; if (this.open) this.drawBig(); });
-    addEventListener('keydown', (e) => e.code === 'Escape' && this.open && this.toggle());
+    addEventListener('keydown', (e) => {
+      if (!this.open) return;
+      if (e.code === 'Escape') this.toggle();
+      if (e.code === 'Enter') this.go();
+      if (e.code === 'Equal' || e.code === 'NumpadAdd') this.zoomBy(1.6);
+      if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.zoomBy(1 / 1.6);
+    });
+    document.getElementById('map-travel')!.addEventListener('click', () => this.go());
     panel.querySelector('#map-in')!.addEventListener('click', () => this.zoomBy(1.6));
     panel.querySelector('#map-out')!.addEventListener('click', () => this.zoomBy(1 / 1.6));
     bigCanvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomBy(Math.exp(-e.deltaY * 0.0016), this.pixel(e)); }, { passive: false });
@@ -89,11 +99,20 @@ export class MapView {
     const up = (e: PointerEvent) => {
       const tap = this.fingers.size === 1 && this.moved < this.slack && e.type === 'pointerup', p = this.pixel(e);
       if (!this.fingers.delete(e.pointerId) || !tap || !this.travel) return;
-      this.onTeleport((p.x - this.fit.ox) / this.fit.k, (p.y - this.fit.oy) / this.fit.k);
-      this.toggle();
+      const { pin, fit } = this, again = pin && Math.hypot(pin.x * fit.k + fit.ox - p.x, pin.z * fit.k + fit.oy - p.y) < this.slack * 2.5;
+      if (again) { this.go(); return; } // a second tap on the pin
+      this.choose({ x: (p.x - fit.ox) / fit.k, z: (p.y - fit.oy) / fit.k });
     };
     bigCanvas.addEventListener('pointerup', up); bigCanvas.addEventListener('pointercancel', up);
   }
+
+  private choose(pin: { x: number; z: number } | null) {
+    this.pin = pin;
+    document.getElementById('map-go')!.hidden = !pin;
+    if (pin) document.getElementById('map-name')!.textContent = this.nameAt(pin.x, pin.z);
+    if (this.open) this.drawBig();
+  }
+  private go() { const { pin } = this; if (!pin || !this.travel) return; this.toggle(); this.onTeleport(pin.x, pin.z); }
 
   private get slack() { return 9 * Math.min(devicePixelRatio, 2); }
   private pixel(e: MouseEvent) {
@@ -113,7 +132,9 @@ export class MapView {
   toggle() {
     this.panel.hidden = !this.panel.hidden;
     this.fingers.clear();
-    if (this.open) { this.look = { zoom: 1, x: 0, z: 0 }; this.drawBig(); }
+    this.choose(null);
+    // In a game the whole zone; while exploring the surroundings of the player
+    if (this.open) { this.look = this.zone ? { zoom: 1, x: 0, z: 0 } : { zoom: 3, x: this.at.x, z: this.at.z }; this.drawBig(); }
   }
 
   private arrow(g: CanvasRenderingContext2D, x: number, y: number, heading: number, s: number) {
@@ -122,12 +143,26 @@ export class MapView {
     g.fillStyle = '#e4262a'; g.strokeStyle = '#fff'; g.lineWidth = s * 0.25; g.stroke(); g.fill(); g.restore();
   }
 
+  /** What the camera sees: a fan of light in front of the arrow. */
+  private sight(g: CanvasRenderingContext2D, x: number, y: number, s: number) {
+    g.save(); g.translate(x, y); g.rotate(Math.PI - this.eye);
+    const f = g.createRadialGradient(0, 0, 0, 0, 0, s); f.addColorStop(0, '#ffffffd0'); f.addColorStop(1, '#ffffff00');
+    g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, s, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55); g.closePath(); g.fillStyle = f; g.fill(); g.restore();
+  }
+
   /** A task: yellow dot with "!". */
   private mark(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
     g.beginPath(); g.arc(x, y, r, 0, 7);
     g.fillStyle = '#ffc93c'; g.strokeStyle = '#14262e'; g.lineWidth = r * 0.25; g.fill(); g.stroke();
     g.font = `800 ${r * 1.5}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#14262e';
     g.fillText('!', x, y + r * 0.08);
+  }
+
+  /** The chosen place: a pin whose point stands on it. */
+  private flag(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+    g.beginPath(); g.arc(x, y - r * 1.9, r, Math.PI * 0.8, Math.PI * 0.2); g.lineTo(x, y); g.closePath();
+    g.fillStyle = '#e4262a'; g.strokeStyle = '#fff'; g.lineWidth = r * 0.22; g.stroke(); g.fill();
+    g.beginPath(); g.arc(x, y - r * 1.9, r * 0.38, 0, 7); g.fillStyle = '#fff'; g.fill();
   }
 
   /** Everything outside the zone is darker. */
@@ -159,10 +194,10 @@ export class MapView {
     g.fillText(name, x, ty + 1);
   }
 
-  update(x: number, z: number, heading: number) {
-    this.at = { x, z, heading };
+  update(x: number, z: number, heading: number, eye: number) {
+    this.at = { x, z, heading }; this.eye = eye;
     if (this.open) { this.drawBig(); return; }
-    const now = `${x},${z},${heading},${this.zone?.id},${this.marks.join()},${this.peers.map((p) => [p.x, p.z, p.color, p.name])}`;
+    const now = `${x},${z},${heading},${eye.toFixed(2)},${this.zone?.id},${this.marks.join()},${this.peers.map((p) => [p.x, p.z, p.color, p.name])}`;
     if (now === this.drawn) return; // the same picture again
     this.drawn = now;
     const { minX, minZ } = this.map.bounds, g = this.small, span = 220; // meters shown
@@ -186,6 +221,7 @@ export class MapView {
       const cx = Math.max(16, Math.min(344, px)), cy = Math.max(16, Math.min(344, py));
       this.peer(g, cx, cy, inside ? 10 : 8, p.color, p.name, inside);
     }
+    this.sight(g, 180, 180, 80);
     this.arrow(g, 180, 180, heading, 14);
   }
 
@@ -240,6 +276,8 @@ export class MapView {
     g.drawImage(this.bigBase, 0, 0);
     for (const [x, z] of this.marks) this.mark(g, x * k + ox, z * k + oy, 9 * dpr);
     for (const p of this.peers) this.peer(g, p.x * k + ox, p.z * k + oy, 7.5 * dpr, p.color, p.name, true);
+    if (this.pin) this.flag(g, this.pin.x * k + ox, this.pin.z * k + oy, 13 * dpr);
+    this.sight(g, this.at.x * k + ox, this.at.z * k + oy, 46 * dpr);
     this.arrow(g, this.at.x * k + ox, this.at.z * k + oy, this.at.heading, 10 * dpr);
   }
 }

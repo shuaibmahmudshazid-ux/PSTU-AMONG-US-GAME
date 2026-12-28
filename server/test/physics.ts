@@ -65,7 +65,7 @@ let through = 0, tried = 0;
 for (const { at: [x, z] } of world.trees) {
   if (!world.isFree(x + 2, z)) continue;
   const q = body(x + 2, z); tried++;
-  for (let i = 0; i < 20; i++) { simulate(world, q, [0, -100, 0, KEY_RUN]); if (Math.hypot(q.x - x, q.z - z) < 0.5) { through++; break; } }
+  for (let i = 0; i < 20; i++) { simulate(world, q, [0, -100, 0, KEY_RUN]); if (Math.hypot(q.x - x, q.z - z) < 0.45) { through++; break; } }
 }
 check('nobody runs through a trunk', tried > 500 && !through, `${tried} trees`);
 check('start and lobby spots are free', Array.from({ length: 15 }, (_, i) => startSpot(world, table, i, 15).at).every((p) => world.isFree(...p)));

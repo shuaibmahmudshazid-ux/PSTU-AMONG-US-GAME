@@ -467,6 +467,14 @@ function roadTypeOf(r: GameMap['roads'][number]): RoadType {
   return 'pitch'; // All main campus roads (University Road, Hospital Road, Sher-e-Bangla Hall Rd, etc.) = dark bitumen pitch!
 }
 
+let grassMaterial: THREE.MeshStandardMaterial;
+/** The material of the painted grass, for the tessellated grass that stands on it. Only after addGround(). */
+export function grassGround(): THREE.MeshStandardMaterial {
+  const m = grassMaterial.clone();
+  m.onBeforeCompile = grassMaterial.onBeforeCompile;
+  return Object.assign(m, { transparent: false, depthWrite: true, vertexColors: false, side: THREE.FrontSide });
+}
+
 /** Ground, fields, 3D sunken ponds and textured roads. */
 export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
   const { minX, maxX, minZ, maxZ } = map.bounds, m = 500, aniso = Math.min(8, maxAnisotropy);
@@ -534,6 +542,7 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
       scatter(g, rnd, n, () => { g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(3, -6, 1, -13); g.stroke(); }, 16);
     }
   }, aniso);
+  grassMaterial = grassMap;
   const dirtMap = pattern(6, 0.6, (g, rnd) => {
     g.fillStyle = '#dedad2'; g.fillRect(0, 0, 512, 512);
     blotches(g, rnd, 40, 60, '#b7ab9850', '#ffffff48');

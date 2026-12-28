@@ -23,6 +23,7 @@ export class PostFx {
     const rt = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
       samples: touch ? 0 : 2,
+      stencilBuffer: true, // keeps the shadow of a person from getting darker where arms and body overlap
       resolveDepthBuffer: false, // no pass reads the depth
     });
     this.composer = new EffectComposer(renderer, rt);

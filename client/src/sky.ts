@@ -5,8 +5,23 @@ import small from './assets/sky-small.webp';
 /** Seconds since the start; drives water, wind, snow, and twinkling stars. */
 export const clock = { value: 0 };
 export const SKY = 0xc3cfde; // haze on the horizon of the picture, also the fog colour: the ground fades into the sky
-export const SUN = new THREE.Vector3(-60, 110.7, 80).normalize(); // as high as in the picture
-const TOP = 0x5f8fc9, SUN_U = 0.595; // where the sun stands in the picture, 0..1 from left to right
+/** Towards the sun, at night towards the moon. Everything that is lit looks at this one vector, which moveSun() turns. */
+export const SUN = new THREE.Vector3(-60, 110.7, 80).normalize();
+const TOP = 0x5f8fc9, SUN_U = 0.595, SUN_V = 0.532; // where the sun stands in the picture: 0..1 from left to right, 0..1 from the horizon up
+
+/**
+ * Where the sun really stands over Dumki (22.5 degrees north) at an hour of the local clock; `moon`: a full moon, which
+ * stands where the sun is not. x = east, y = up, z = south. `low`: never closer to the horizon than this, in degrees.
+ */
+export function moveSun(hour: number, day: Date, low: number, moon = false) {
+  const RAD = Math.PI / 180, n = Math.floor((day.getTime() - new Date(day.getFullYear(), 0, 0).getTime()) / 864e5), b = (n - 81) * (360 / 365) * RAD;
+  const tilt = 23.44 * Math.sin(b) * (moon ? -1 : 1) * RAD, drift = (9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b)) / 60;
+  const past = (hour + drift - (moon ? 0 : 12)) * 15 * RAD, lat = 22.46 * RAD; // angle since it stood highest
+  const up = Math.sin(lat) * Math.sin(tilt) + Math.cos(lat) * Math.cos(tilt) * Math.cos(past);
+  const east = -Math.cos(tilt) * Math.sin(past), north = Math.cos(lat) * Math.sin(tilt) - Math.sin(lat) * Math.cos(tilt) * Math.cos(past);
+  const height = Math.max(low * RAD, Math.asin(Math.max(-1, Math.min(1, up)))), flat = Math.hypot(east, north) || 1;
+  SUN.set((east / flat) * Math.cos(height), Math.sin(height), (-north / flat) * Math.cos(height));
+}
 
 /** Colours of the sky while the sun is low: near the ground, high up, around the sun, behind the far trees, and added low on the side of the sun. */
 const TWILIGHT = {
@@ -32,14 +47,13 @@ export function createSky(phone: boolean): THREE.Mesh {
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       ready, picture, time: clock,
-      turn: { value: SUN_U - Math.atan2(SUN.x, -SUN.z) / (Math.PI * 2) },
       low: { value: new THREE.Color(SKY) }, high: { value: new THREE.Color(TOP) },
-      tree: { value: new THREE.Color(0x4f6b52) }, sun: { value: SUN.clone() },
+      tree: { value: new THREE.Color(0x4f6b52) }, sun: { value: SUN },
       nightMix: { value: 0 }, sunsetMix: { value: 0 }, twilight: { value: TWILIGHT.sunset.map((c) => new THREE.Vector3(...c)) }, overcastMix: { value: 0 },
     },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }', // as far away as possible
     fragmentShader: `
-      uniform float ready, turn, time, nightMix, sunsetMix, overcastMix; uniform vec3 twilight[5];
+      uniform float ready, time, nightMix, sunsetMix, overcastMix; uniform vec3 twilight[5];
       uniform sampler2D picture; uniform vec3 low, high, tree, sun;
       varying vec3 vDir;
       float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -53,7 +67,12 @@ export function createSky(phone: boolean): THREE.Mesh {
         float h = d.y;
         // 1. Daytime sky (CC0 photo or smooth fallback gradient)
         vec3 c = mix(low, high, pow(smoothstep(0.0, 0.75, max(h, 0.0)), 0.6));
-        if (ready > 0.5) c = texture2D(picture, vec2(atan(d.x, -d.z) / 6.2831853 + turn, clamp(asin(clamp(h, 0.0, 1.0)) / 1.5707963, 0.001, 0.999))).rgb;
+        if (ready > 0.5) {
+          // The picture is turned and stretched until its sun stands where the sun stands now
+          float up = asin(clamp(h, 0.0, 1.0)) / 1.5707963, at = clamp(asin(clamp(sun.y, 0.0, 1.0)) / 1.5707963, 0.2, 0.98);
+          float v = up < at ? up / at * ${SUN_V} : ${SUN_V} + (up - at) / (1.0 - at) * (1.0 - ${SUN_V});
+          c = texture2D(picture, vec2((atan(d.x, -d.z) - atan(sun.x, -sun.z)) / 6.2831853 + ${SUN_U}, clamp(v, 0.001, 0.999))).rgb;
+        }
         c = mix(low, c, smoothstep(0.0, 0.11, h));
         c += vec3(1.0, 0.86, 0.62) * pow(max(dot(d, sun), 0.0), 40.0) * 0.14 * (1.0 - nightMix);
 
@@ -89,7 +108,7 @@ export function createSky(phone: boolean): THREE.Mesh {
             }
           }
           // Glowing moon disc & cool atmospheric halo
-          vec3 moonDir = normalize(vec3(0.45, 0.58, -0.68));
+          vec3 moonDir = sun;
           float md = max(dot(d, moonDir), 0.0);
           nightCol += vec3(0.35, 0.52, 0.82) * pow(md, 18.0) * 0.22;
           nightCol += vec3(1.15, 1.18, 1.25) * smoothstep(0.9986, 0.9993, md);

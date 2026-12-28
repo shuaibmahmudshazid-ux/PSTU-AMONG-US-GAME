@@ -21,6 +21,10 @@ const PARIS: { from: Pt; to: Pt; trees: number[]; palms: number[] } = {
   from: [-354.25, 7.69], to: [-199.53, 28.35], // meters along the road
   trees: [9, 20, 31, 42, 53, 64, 75, 86, 97, 108, 128, 140], palms: Array.from({ length: 23 }, (_, i) => 10 + i * 6),
 };
+/** Kept low, so that the front of a building can be seen from far away. `out` = direction its front faces. */
+const LOW_TREES: { front: Pt; out: Pt; deep: number; left: number; right: number; size: number }[] = [
+  { front: [-277.2, -128.9], out: [-0.109, 0.994], deep: 26, left: 40, right: 50, size: 0.4 }, // Zia Hall, seen from the playground
+];
 const PALMS: Pt[] = [[-176.4, -96.2], [-175.2, -75.6]]; // beside the library front
 
 /** `world` must not hold any trunks yet. */
@@ -62,5 +66,9 @@ export function plantTrees(map: GameMap, world: CollisionWorld): Tree[] {
   };
   for (const s of PARIS.trees) beside(s, -3.2, 'tree');
   for (const s of PARIS.palms) beside(s, 2.9, 'palm');
+  for (const t of trees) for (const { front, out, deep, left, right, size } of LOW_TREES) {
+    const x = t.at[0] - front[0], z = t.at[1] - front[1], ahead = x * out[0] + z * out[1], aside = x * out[1] - z * out[0];
+    if (ahead > -4 && ahead < deep && aside > -left && aside < right) t.scale *= size;
+  }
   return trees;
 }

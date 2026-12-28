@@ -30,16 +30,17 @@
   <canvas id="game"></canvas>
   <div id="labels"></div>
   <div id="tags"></div>
-  <div id="info"><strong id="near"></strong><span id="detail"></span></div>
+  <div id="place" role="status"></div>
   <canvas id="minimap" title="বড় ম্যাপ (M)" data-en-title="Large map (M)"></canvas>
-  <div id="help" class="desktop"><span data-en="WASD: walk · Shift: run · Space: jump · Mouse: camera · M: map">WASD: হাঁটা · Shift: দৌড় · Space: লাফ · Mouse: ক্যামেরা · M: ম্যাপ</span><span id="help-game" data-en=" · E: task · R: report · F: meeting · V: mic"> · E: টাস্ক · R: রিপোর্ট · F: মিটিং · V: মাইক</span></div>
+  <div id="help" class="desktop"><span data-en="WASD: walk · Shift / T: run · Space: jump · Mouse: camera (Esc: cursor) · M: map">WASD: হাঁটা · Shift / T: দৌড় · Space: লাফ · Mouse: ক্যামেরা (Esc: কার্সর) · M: ম্যাপ</span><span id="help-game" data-en=" · E: task · R: report · F: meeting · V: mic"> · E: টাস্ক · R: রিপোর্ট · F: মিটিং · V: মাইক</span></div>
   <div id="tasks" hidden><b id="tasks-title"></b><div id="tasks-meter"><i id="tasks-bar"></i></div><small id="tasks-note" hidden data-en="Fake tasks. Go there and pretend to do them.">নকল টাস্ক। এগুলোর কাছে গিয়ে করার ভান করো।</small><ul id="tasks-list"></ul></div>
   <div id="stick"><i></i></div>
-  <button id="run" type="button" data-en="Run">দৌড়</button>
+  <button id="run" type="button"><span data-en="Run">দৌড়</span><small class="desktop">T</small></button>
   <button id="jump" type="button" data-en="Jump">লাফ</button>
   <div id="bigmap" hidden>
     <div id="bigmap-bar"><span id="bigmap-text"></span><button id="map-out" type="button" class="quiet" aria-label="ছোট করো" data-en-aria-label="Zoom out">−</button><button id="map-in" type="button" class="quiet" aria-label="বড় করো" data-en-aria-label="Zoom in">+</button><button id="close" type="button" data-en="Close">বন্ধ</button></div>
     <canvas id="bigcanvas"></canvas>
+    <div id="map-go" hidden><strong id="map-name"></strong><button id="map-travel" type="button" data-en="Go here">এখানে যাও</button></div>
   </div>
   <div id="hud" hidden><b id="role" hidden></b><span id="hud-text"></span><button id="update" type="button" hidden data-en="New version: load">নতুন ভার্সন: লোড করো</button><button id="stop" type="button" hidden data-en="End the game">খেলা শেষ করো</button></div>
   <div id="actions">
@@ -160,6 +161,7 @@
   <section id="options-panel" class="panel" hidden role="dialog" aria-labelledby="options-title">
     <div class="row"><h2 id="options-title" data-en="Settings">সেটিংস</h2><button id="options-close" type="button" class="quiet" data-en="Close">বন্ধ</button></div>
     <div id="options-box">
+      <label for="camera-sense" data-en="Camera speed">ক্যামেরার গতি</label><input id="camera-sense" type="range" min="30" max="250" step="5">
       <label for="env-time" data-en="Time of day">সময়</label>
       <select id="env-time">
         <option value="auto" data-en="Auto (Real time)">অটো (আসল সময়)</option>
