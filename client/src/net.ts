@@ -75,6 +75,10 @@ export class Net {
   get alive() { return this.players.get(this.id)?.alive !== false; }
   get inTour() { return !!this.room && this.state?.phase === 'tour'; }
   get inGame() { return !!this.room && !!this.state?.phase && !['lobby', 'tour', 'countdown', 'ended'].includes(this.state.phase); }
+  /** While a game is played its things stand on the campus: task stands and meeting tables. */
+  get props() { return !!this.fence; }
+  /** Exploring, alone or together: a click on the map takes the player there. */
+  get exploring() { return !this.room || this.inTour; }
   /** Meetings and the end screen: nobody walks. */
   get still() { return !!this.room && !!this.state?.phase && !WALKING.includes(this.state.phase); }
   /** Seconds until the next kill is possible. */

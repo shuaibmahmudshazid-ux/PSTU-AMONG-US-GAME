@@ -398,17 +398,15 @@ export class Environment {
     (this.rain.material as THREE.ShaderMaterial).uniforms.uNight.value = isNight ? 1 : 0;
   }
 
-  update(camera: THREE.PerspectiveCamera, topView: boolean) {
+  update(camera: THREE.PerspectiveCamera) {
     const camPos = camera.position;
     if (this.activeWeather === 'snow') {
-      this.snow.visible = !topView;
       (this.snow.material as THREE.ShaderMaterial).uniforms.uCam.value.copy(camPos);
     } else if (this.activeWeather === 'rain') {
-      this.rain.visible = !topView;
       (this.rain.material as THREE.ShaderMaterial).uniforms.uCam.value.copy(camPos);
     }
     // Keep pooled PointLights smoothly assisting 3D walls near the closest already-lit campus lamps
-    if (this.lampsOn && !topView) {
+    if (this.lampsOn) {
       if (Math.hypot(camPos.x - this.lastLampX, camPos.z - this.lastLampZ) > 3.0) {
         this.lastLampX = camPos.x;
         this.lastLampZ = camPos.z;

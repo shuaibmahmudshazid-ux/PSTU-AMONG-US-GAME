@@ -15,14 +15,16 @@ function fullScreen() {
   document.addEventListener('fullscreenchange', show); onLang(show); show();
 }
 
-/** The volume settings. In a room they are part of the voice window, otherwise they have their own. */
+/** The windows for sound and for the other settings. In a room both are part of the voice window. */
 export class SoundUi {
   constructor() {
-    const box = $('sound-box'), panel = $('sound-panel'), voice = $('voice-panel');
-    for (const id of ['sound-home', 'sound-solo']) $(id).addEventListener('click', () => { panel.append(box); panel.hidden = !panel.hidden; });
-    $('voice-more').addEventListener('click', () => { panel.hidden = true; voice.insertBefore(box, $('voice-list')); });
-    $('sound-close').addEventListener('click', () => { panel.hidden = true; });
-    addEventListener('keydown', (e) => { if (e.code === 'Escape') panel.hidden = true; });
+    const windows = ['sound', 'options'].map((n) => ({ box: $(`${n}-box`), panel: $(`${n}-panel`), name: n })), close = () => { for (const w of windows) w.panel.hidden = true; };
+    for (const { box, panel, name } of windows) {
+      for (const at of ['home', 'solo']) $(`${name}-${at}`).addEventListener('click', () => { const open = panel.hidden; close(); panel.append(box); panel.hidden = !open; });
+      $(`${name}-close`).addEventListener('click', close);
+    }
+    $('voice-more').addEventListener('click', () => { close(); for (const { box } of windows) $('voice-panel').insertBefore(box, $('voice-list')); });
+    addEventListener('keydown', (e) => { if (e.code === 'Escape') close(); });
     const music = $<HTMLInputElement>('sound-music'), effects = $<HTMLInputElement>('sound-effects'), on = $<HTMLInputElement>('sound-on');
     const show = () => {
       const s = sound.settings;

@@ -2,6 +2,7 @@ import { lang, placeName } from './lang.ts';
 import type { GameMap, Pt } from '../../shared/map.ts';
 import type { PlayZone, Rect } from '../../shared/zones.ts';
 
+const MAX_ZOOM = 10;
 const COLORS = { academic: '#c9603f', hall: '#d99f2b', campus: '#a98f63', construction: '#9b958a', other: '#8d9693' };
 
 function draw(map: GameMap, scale: number): HTMLCanvasElement {
@@ -10,6 +11,13 @@ function draw(map: GameMap, scale: number): HTMLCanvasElement {
   c.width = (maxX - minX) * scale; c.height = (maxZ - minZ) * scale;
   const g = c.getContext('2d')!;
   g.scale(scale, scale); g.translate(-minX, -minZ);
+  paint(g, map);
+  return c;
+}
+
+/** The campus in meters; the canvas is already turned to them. */
+function paint(g: CanvasRenderingContext2D, map: GameMap) {
+  const { minX, maxX, minZ, maxZ } = map.bounds;
   const fill = (rings: Pt[][], color: string) => {
     g.beginPath();
     for (const r of rings) { r.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); }
@@ -27,13 +35,13 @@ function draw(map: GameMap, scale: number): HTMLCanvasElement {
   }
   map.houses.forEach((h) => fill([h.ring], '#a9a59a'));
   map.buildings.forEach((b) => fill([b.outer, ...b.holes], COLORS[b.kind]));
-  return c;
 }
 
 export interface MapPeer { name: string; x: number; z: number; heading: number; color: number }
 
 export class MapView {
   onTeleport = (_x: number, _z: number) => {};
+  travel = false; // a click takes the player there: while exploring, never in a game
   zone: PlayZone | null = null; // during a game
   marks: Pt[] = []; // open tasks
   peers: MapPeer[] = []; // other players shown in explore-together mode
@@ -43,6 +51,9 @@ export class MapView {
   private small: CanvasRenderingContext2D;
   private big: CanvasRenderingContext2D;
   private fit = { k: 1, ox: 0, oy: 0 };
+  private look = { zoom: 1, x: 0, z: 0 }; // zoom 1 = everything; x, z = the middle
+  private fingers = new Map<number, { x: number; y: number }>();
+  private moved = 0; // pixels since the first finger came down
   private at = { x: 0, z: 0, heading: 0 };
   private drawn = '';
 
@@ -56,18 +67,53 @@ export class MapView {
     addEventListener('resize', () => { this.bigBase = null; if (this.open) this.drawBig(); });
     visualViewport?.addEventListener('resize', () => { this.bigBase = null; if (this.open) this.drawBig(); });
     addEventListener('keydown', (e) => e.code === 'Escape' && this.open && this.toggle());
-    bigCanvas.addEventListener('click', (e) => {
-      const r = bigCanvas.getBoundingClientRect();
-      const px = (e.clientX - r.left) * (bigCanvas.width / r.width), py = (e.clientY - r.top) * (bigCanvas.height / r.height);
-      this.onTeleport((px - this.fit.ox) / this.fit.k, (py - this.fit.oy) / this.fit.k);
-      this.toggle();
+    panel.querySelector('#map-in')!.addEventListener('click', () => this.zoomBy(1.6));
+    panel.querySelector('#map-out')!.addEventListener('click', () => this.zoomBy(1 / 1.6));
+    bigCanvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomBy(Math.exp(-e.deltaY * 0.0016), this.pixel(e)); }, { passive: false });
+    bigCanvas.addEventListener('pointerdown', (e) => {
+      if (!this.fingers.size) this.moved = 0;
+      this.fingers.set(e.pointerId, this.pixel(e)); bigCanvas.setPointerCapture(e.pointerId);
     });
+    // One finger moves the map, two also zoom it.
+    bigCanvas.addEventListener('pointermove', (e) => {
+      const from = this.fingers.get(e.pointerId), to = this.pixel(e);
+      if (!from) return;
+      const other = [...this.fingers].find(([id]) => id !== e.pointerId)?.[1], share = this.fingers.size > 1 ? 0.5 : 1;
+      this.moved = Math.max(this.moved, other ? Infinity : Math.hypot(to.x - from.x, to.y - from.y));
+      if (this.moved < this.slack) return; // still a tap
+      this.look.x -= ((to.x - from.x) * share) / this.fit.k; this.look.z -= ((to.y - from.y) * share) / this.fit.k;
+      this.fingers.set(e.pointerId, to);
+      if (other) this.zoomBy(Math.hypot(to.x - other.x, to.y - other.y) / (Math.hypot(from.x - other.x, from.y - other.y) || 1), { x: (to.x + other.x) / 2, y: (to.y + other.y) / 2 });
+      else this.drawBig();
+    });
+    const up = (e: PointerEvent) => {
+      const tap = this.fingers.size === 1 && this.moved < this.slack && e.type === 'pointerup', p = this.pixel(e);
+      if (!this.fingers.delete(e.pointerId) || !tap || !this.travel) return;
+      this.onTeleport((p.x - this.fit.ox) / this.fit.k, (p.y - this.fit.oy) / this.fit.k);
+      this.toggle();
+    };
+    bigCanvas.addEventListener('pointerup', up); bigCanvas.addEventListener('pointercancel', up);
+  }
+
+  private get slack() { return 9 * Math.min(devicePixelRatio, 2); }
+  private pixel(e: MouseEvent) {
+    const c = this.bigCanvas, r = c.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * (c.width / r.width), y: (e.clientY - r.top) * (c.height / r.height) };
+  }
+  /** `at` stays where it is on the screen; without it the player does, if in sight. */
+  private zoomBy(by: number, at?: { x: number; y: number }) {
+    const { k, ox, oy } = this.fit, c = this.bigCanvas, me = { x: this.at.x * k + ox, y: this.at.z * k + oy };
+    const p = at ?? (me.x > 0 && me.y > 0 && me.x < c.width && me.y < c.height ? me : { x: c.width / 2, y: c.height / 2 });
+    const zoom = Math.max(1, Math.min(MAX_ZOOM, this.look.zoom * by)), f = zoom / this.look.zoom, x = (p.x - ox) / k, z = (p.y - oy) / k;
+    this.look = { zoom, x: x + (this.look.x - x) / f, z: z + (this.look.z - z) / f };
+    this.drawBig();
   }
 
   get open() { return !this.panel.hidden; }
   toggle() {
     this.panel.hidden = !this.panel.hidden;
-    if (this.open) this.drawBig();
+    this.fingers.clear();
+    if (this.open) { this.look = { zoom: 1, x: 0, z: 0 }; this.drawBig(); }
   }
 
   private arrow(g: CanvasRenderingContext2D, x: number, y: number, heading: number, s: number) {
@@ -146,18 +192,22 @@ export class MapView {
   private drawBig() {
     const c = this.bigCanvas, g = this.big, dpr = Math.min(devicePixelRatio, 2);
     const w = Math.max(1, Math.round(c.clientWidth * dpr)), h = Math.max(1, Math.round(c.clientHeight * dpr));
-    const zoneKey = `${w}x${h}:${this.zone?.id ?? ''}:${lang}`;
+    const all = this.map.bounds, r = this.zone?.rect, { minX, maxX, minZ, maxZ } = r ? { minX: r[0] - 20, minZ: r[1] - 20, maxX: r[2] + 20, maxZ: r[3] + 20 } : all;
+    const whole = Math.min(w / (maxX - minX), h / (maxZ - minZ)), { look } = this;
+    // Not beyond the edge of the map
+    const keep = (v: number, from: number, to: number, size: number) => { const half = size / (whole * look.zoom) / 2; return to - from <= half * 2 ? (from + to) / 2 : Math.max(from + half, Math.min(to - half, v)); };
+    look.x = keep(look.x, minX, maxX, w); look.z = keep(look.z, minZ, maxZ, h);
+    c.classList.toggle('travel', this.travel);
+    const zoneKey = `${w}x${h}:${this.zone?.id ?? ''}:${lang}:${look.zoom},${look.x},${look.z}`;
     if (!this.bigBase || this.bigZoneKey !== zoneKey) {
       this.bigZoneKey = zoneKey;
-      const all = this.map.bounds, r = this.zone?.rect, { minX, maxX, minZ, maxZ } = r ? { minX: r[0] - 20, minZ: r[1] - 20, maxX: r[2] + 20, maxZ: r[3] + 20 } : all;
       const base = document.createElement('canvas');
       base.width = w; base.height = h;
       const bg = base.getContext('2d')!;
-      const k = Math.min(w / (maxX - minX), h / (maxZ - minZ));
-      const ox = (w - (maxX + minX) * k) / 2, oy = (h - (maxZ + minZ) * k) / 2;
+      const k = whole * look.zoom, ox = w / 2 - look.x * k, oy = h / 2 - look.z * k;
       this.fit = { k, ox, oy };
       bg.fillStyle = '#c9d8ac'; if (r) bg.fillRect(0, 0, w, h);
-      bg.drawImage(this.image, all.minX * k + ox, all.minZ * k + oy, (all.maxX - all.minX) * k, (all.maxZ - all.minZ) * k);
+      bg.setTransform(k, 0, 0, k, ox, oy); paint(bg, this.map); bg.setTransform(1, 0, 0, 1, 0, 0); // sharp at every zoom
       bg.font = `600 ${11 * dpr}px system-ui, "Noto Sans Bengali", sans-serif`;
       bg.textAlign = 'center'; bg.textBaseline = 'middle'; bg.lineWidth = 3 * dpr;
       bg.strokeStyle = '#fffffff0'; bg.fillStyle = '#14262e';
@@ -172,6 +222,7 @@ export class MapView {
       const used: number[][] = [];
       for (const n of names) {
         const x = n.at[0] * k + ox, y = n.at[1] * k + oy, tw = bg.measureText(n.name).width / 2 + 3 * dpr, th = 8 * dpr;
+        if (x < -tw || x > w + tw || y < -th || y > h + th) continue;
         if (used.some((u) => Math.abs(u[0] - x) < u[2] + tw && Math.abs(u[1] - y) < th * 2)) continue;
         used.push([x, y, tw]);
         bg.strokeText(n.name, x, y); bg.fillText(n.name, x, y);

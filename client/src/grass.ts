@@ -41,9 +41,8 @@ export class Grass {
     scene.add(this.mesh);
   }
 
-  update(x: number, z: number, topView: boolean) {
-    this.mesh.visible = !topView;
-    if (topView || Math.hypot(x - this.last.x, z - this.last.z) < 1.5) return;
+  update(x: number, z: number) {
+    if (Math.hypot(x - this.last.x, z - this.last.z) < 1.5) return;
     this.last = { x, z };
     const n = this.side, cx = Math.floor(x / STEP - n / 2), cz = Math.floor(z / STEP - n / 2);
     const mod = (v: number) => ((v % n) + n) % n;

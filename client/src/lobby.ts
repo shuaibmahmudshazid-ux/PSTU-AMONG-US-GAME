@@ -167,8 +167,8 @@ export class Lobby {
       : problem === 'domain' ? tr('এই ঠিকানা থেকে লগইন এখনো চালু হয়নি।', 'Sign-in is not enabled for this address yet.')
       : problem ? tr('লগইন হয়নি। আবার চেষ্টা করো।', 'The login did not work. Try again.')
       : tr('অনলাইনে খেলতে লগইন করো।', 'Sign in to play online.');
-    $('sound-solo').hidden = !(this.solo || phase === 'tour');
-    if (inRoom && phase !== 'tour') $('sound-panel').hidden = true;
+    $('sound-solo').hidden = $('options-solo').hidden = !(this.solo || phase === 'tour');
+    if (inRoom && phase !== 'tour') $('sound-panel').hidden = $('options-panel').hidden = true;
     $('leave').hidden = !this.solo && !inRoom;
     const back = this.solo ? tr('হোমপেজ', 'Homepage') : tr('রুম ছাড়ো', 'Leave room');
     $('leave-text').textContent = back;

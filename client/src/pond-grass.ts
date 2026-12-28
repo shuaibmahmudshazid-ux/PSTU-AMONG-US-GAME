@@ -69,7 +69,7 @@ export class PondGrass {
     }
   }
 
-  update(x: number, z: number, topView: boolean) {
-    for (const { mesh, center, radius } of this.chunks) mesh.visible = !topView && Math.hypot(center.x - x, center.z - z) - radius < this.range;
+  update(x: number, z: number) {
+    for (const { mesh, center, radius } of this.chunks) mesh.visible = Math.hypot(center.x - x, center.z - z) - radius < this.range;
   }
 }

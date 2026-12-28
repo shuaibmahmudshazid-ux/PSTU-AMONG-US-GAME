@@ -48,9 +48,9 @@ async function boot() {
   const world = new CollisionWorld(map);
   await nextFrame();
   const scene = buildScene(map, renderer.capabilities.getMaxAnisotropy());
-  const fog = scene.fog;
   const sky = createSky(touch);
-  scene.add(sky, ...ZONES.map((z) => createMeetingTable(z.table)));
+  const tables = ZONES.map((z) => createMeetingTable(z.table));
+  scene.add(sky, ...tables);
   const fence = new ZoneFence(scene);
   const waterMesh = scene.getObjectByName('campus-water') as THREE.Mesh | undefined;
   const waterRefl = waterMesh ? new WaterReflection(waterMesh, touch) : null;
@@ -77,7 +77,7 @@ const gate = map.points.find((p) => p.name === 'Main Gate')?.at ?? [0, 0];
 const [sx, sz] = world.nearestFree(gate[0], gate[1] + 9);
 const player = { x: sx, y: 0, z: sz, speed: 0, heading: Math.PI };
 
-const input = new Input(canvas, $('stick'), $('run'), $('jump'), $('top'));
+const input = new Input(canvas, $('stick'), $('run'), $('jump'));
 const view = new MapView(map, $<HTMLCanvasElement>('minimap'), $<HTMLCanvasElement>('bigcanvas'), $('bigmap'));
 const labels = new Labels(map, $('labels'), ZONES.map((z) => ({ name: ['ইমার্জেন্সি বাটন', 'Emergency button'] as [string, string], at: z.table, y: 1.9 })));
 input.onMap = () => view.toggle();
@@ -93,7 +93,7 @@ const wardrobe = new Wardrobe(net, () => net.onChange());
 const lobby = new Lobby(net, wardrobe, () => net.put([sx, sz]));
 updatesWhen(() => lobby.leisure);
 const match = new Match(net, scene, world, () => { if (view.open) view.toggle(); });
-const tasks = new Tasks(scene, net, lobby);
+const tasks = new Tasks(scene, net);
 const voice = new Voice(net, world), voiceUi = new VoiceUi(voice, net, others);
 const sounds = new SoundEvents(net); new SoundUi();
 let worn = '', ghost = false;
@@ -107,12 +107,12 @@ net.onChange = () => {
     worn = `${color},${look}`; ghost = false;
   }
   if (ghost !== !net.alive) model.ghost(ghost = !net.alive);
-  // From above everyone could be watched, so only ghosts may look down during a game.
-  const noTop = net.inGame && net.alive;
-  $('top').hidden = noTop; input.canTop = !noTop;
-  if (noTop && input.topView) input.toggleTop();
+  // Task stands, tables and the keys for them are only there while a game is played.
+  if (tables[0].visible !== net.props) { for (const t of tables) t.visible = net.props; renderer.shadowMap.needsUpdate = true; }
+  document.body.classList.toggle('in-game', net.props);
+  view.travel = net.exploring;
   if (net.room) others.receive(net.players, net.id, net.role?.mates); else others.clear();
-  $('bigmap-text').textContent = !net.room || net.inTour ? tr('যেখানে যেতে চাও, ম্যাপে ক্লিক করো', 'Click where you want to go') : tr('ক্যাম্পাসের ম্যাপ', 'Map of the campus');
+  $('bigmap-text').textContent = net.exploring ? tr('জুম করে যেখানে যেতে চাও সেখানে চাপো', 'Zoom in and tap where you want to go') : tr('ক্যাম্পাসের ম্যাপ', 'Map of the campus');
   lobby.draw();
   match.receive();
   sounds.receive();
@@ -154,43 +154,24 @@ sun.castShadow = true;
 sun.shadow.mapSize.setScalar(2048); // size and reach are the same on phones, or the ground is lit differently there
 sun.shadow.radius = 4.0;
 sun.shadow.blurSamples = touch ? 8 : 16;
-const shadowAt = { x: Infinity, z: Infinity, top: false };
-function updateShadow(x: number, z: number, top: boolean) {
-  if (top !== shadowAt.top) scene.traverse((o) => { if (o instanceof THREE.LineSegments) o.visible = !top; }); // wires hide the roads from above
-  if (top === shadowAt.top && (top || Math.hypot(x - shadowAt.x, z - shadowAt.z) < 12)) return;
-  Object.assign(shadowAt, { x, z, top });
-  const c = sun.shadow.camera, reach = top ? 560 : 95, { minX, maxX, minZ, maxZ } = map.bounds;
-  if (top) { x = (minX + maxX) / 2; z = (minZ + maxZ) / 2; } else { // look mostly at what is in front of the camera's usual reach
-    const texel = (reach * 2) / sun.shadow.mapSize.x; x = Math.round(x / texel) * texel; z = Math.round(z / texel) * texel;
-  }
+const shadowAt = { x: Infinity, z: Infinity };
+function updateShadow(x: number, z: number) {
+  if (Math.hypot(x - shadowAt.x, z - shadowAt.z) < 12) return;
+  Object.assign(shadowAt, { x, z });
+  const c = sun.shadow.camera, reach = 95, texel = (reach * 2) / sun.shadow.mapSize.x;
+  x = Math.round(x / texel) * texel; z = Math.round(z / texel) * texel; // edges of shadows stay where they are
   sun.target.position.set(x, 0, z);
   sun.position.set(x, 0, z).addScaledVector(SUN, reach * 1.6);
   Object.assign(c, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 3.4 });
   c.updateProjectionMatrix();
-  sun.shadow.bias = top ? -0.002 : -0.0006; sun.shadow.normalBias = top ? 0.4 : 0.09;
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.09;
   renderer.shadowMap.needsUpdate = true;
 }
 
 separateGlow(scene); // everything that glows is in the scene by now, and nothing has been drawn yet
 
 let boom = input.distance, eyeY = 1.7;
-function updateTopCamera() {
-  const { minX, maxX, minZ, maxZ } = map.bounds, t = input.topZoom;
-  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const full = Math.max((maxZ - minZ) / 2 / half, (maxX - minX) / 2 / half / camera.aspect);
-  // Whole campus when zoomed out, the player when zoomed in.
-  camera.position.set(THREE.MathUtils.lerp(player.x, (minX + maxX) / 2, t), full * t, THREE.MathUtils.lerp(player.z, (minZ + maxZ) / 2, t));
-  camera.rotation.set(-Math.PI / 2, 0, 0);
-  model.root.visible = true;
-}
-
 function updateCamera(dt: number) {
-  scene.fog = input.topView ? null : fog;
-  camera.far = input.topView ? 2500 : 700;
-  camera.near = input.topView ? 5 : 0.2;
-  camera.updateProjectionMatrix();
-  model.root.scale.setScalar(input.topView ? 1 + 5 * input.topZoom : 1);
-  if (input.topView) { updateTopCamera(); return; }
   const { yaw, pitch } = input;
   const aspectBoost = camera.aspect < 0.75 ? Math.min(1.25, 0.75 / camera.aspect) : 1;
   const distance = Math.min(input.distance * aspectBoost, net.inGame && net.alive ? 10 : 40); // no spying from high up during a game
@@ -244,29 +225,29 @@ renderer.setAnimationLoop((now) => {
   model.update(dt, player.speed, player.heading, air);
   updateCamera(dt);
   camera.updateMatrixWorld();
-  others.update(dt, camera, x, z, input.topView ? model.root.scale.x : 1, input.topView, !net.alive);
+  others.update(dt, camera, x, z, !net.alive);
   match.update(dt);
   tasks.update(dt);
   sounds.update(dt, player.speed, air, !lobby.walking, [...voice.talking()].some((id) => id !== net.id));
-  voice.update(input.topView ? 0 : input.yaw); voiceUi.update();
+  voice.update(input.yaw); voiceUi.update();
   view.marks = tasks.todo; view.zone = net.inGame ? net.zone ?? null : null;
   view.peers = net.inTour
     ? [...net.players.entries()]
         .filter(([id, p]) => id !== net.id && p.online)
         .map(([, p]) => ({ name: p.name, x: p.x, z: p.z, heading: p.heading, color: COLORS[p.color] ?? 0x22d3ee }))
     : [];
-  fence.update(view.zone?.rect ?? null, x, z, input.topView);
+  fence.update(view.zone?.rect ?? null, x, z);
   clock.value += dt;
-  sky.position.copy(camera.position); sky.visible = !input.topView;
-  env.update(camera, input.topView);
-  trees.update(x, z, input.topView);
-  grass.update(x, z, input.topView);
-  pondGrass.update(x, z, input.topView);
-  updateShadow(x, z, input.topView);
-  labels.update(camera, x, z, input.topView);
+  sky.position.copy(camera.position);
+  env.update(camera);
+  trees.update(x, z);
+  grass.update(x, z);
+  pondGrass.update(x, z);
+  updateShadow(x, z);
+  labels.update(camera, x, z, net.props);
   wardrobe.update(renderer);
   view.update(x, z, model.root.rotation.y);
-  waterRefl?.update(renderer, scene, camera, input.topView);
+  waterRefl?.update(renderer, scene, camera);
   postFx.render();
 
   // Reveal the page only after 2 full GPU frames (shaders + shadow map + portrait warmed up) for a smooth fade-in.
@@ -282,7 +263,7 @@ renderer.setAnimationLoop((now) => {
   frames++; slow += real;
   if (slow > 0.5) {
     const { calls, triangles } = renderer.info.render;
-    $('stats').textContent = `${Math.round(frames / slow)} FPS · ${calls} draw · ${Math.round(triangles / 1000)}k tri ·`;
+    $('stats').textContent = `${Math.round(frames / slow)} FPS · ${calls} draw · ${Math.round(triangles / 1000)}k tri`;
     frames = 0; slow = 0;
     updateInfo();
   }
@@ -291,7 +272,7 @@ renderer.setAnimationLoop((now) => {
 // Browsers stop drawing in a tab that is not in view; the voices must go on.
 setInterval(() => { if (performance.now() - last > 250) voice.update(input.yaw); }, 300);
 
-if (import.meta.env.DEV || import.meta.env.VITE_TEST) Object.assign(window, { game: { player, input, world, renderer, camera, map, trees, net, others, lobby, match, tasks, voice, sound, env } });
+if (import.meta.env.DEV || import.meta.env.VITE_TEST) Object.assign(window, { game: { player, input, world, renderer, camera, map, view, trees, net, others, lobby, match, tasks, voice, sound, env } });
 }
 
 void boot();

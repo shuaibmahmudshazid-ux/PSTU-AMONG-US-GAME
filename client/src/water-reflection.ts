@@ -45,8 +45,8 @@ export class WaterReflection {
     return this.ponds.some((b) => this.view.intersectsBox(b));
   }
 
-  update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, topView: boolean) {
-    if (topView || camera.position.y < WATER_Y + 0.15) {
+  update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    if (camera.position.y < WATER_Y + 0.15) {
       this.hasReflection.value = 0;
       return;
     }

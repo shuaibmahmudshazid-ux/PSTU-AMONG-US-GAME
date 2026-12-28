@@ -428,11 +428,11 @@ export class Trees {
     }
   }
 
-  update(x: number, z: number, topView: boolean) {
+  update(x: number, z: number) {
     for (const { near, far, center } of this.chunks) {
       const d = Math.hypot(center.x - x, center.z - z) - CHUNK * 0.6;
-      near.visible = !topView && d < this.near;
-      far.visible = topView || (!near.visible && d < FOG_END);
+      near.visible = d < this.near;
+      far.visible = !near.visible && d < FOG_END;
     }
   }
 }

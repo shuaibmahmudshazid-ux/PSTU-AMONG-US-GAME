@@ -83,6 +83,7 @@ Run what your change touches; before a push run at least the builds and the matc
 | `npm run test:voice` | Who may hear whom (2596) |
 | `npm run test:voice:browser` | Real voice between headless Chrome pages, about 1 minute (2595, 5195) |
 | `node tools/check-map.mjs` | Nobody gets stuck; every building can be reached |
+| `node tools/solids.mjs --check` | Nobody can walk into anything that looks solid (headless Chrome) |
 
 The tests start their own servers with `LOGIN=off`. `client/promo/chrome.mjs` is a small headless-Chrome helper, handy for screenshots.
 Open one or two browsers at a time: four at once made the graphics card drop the WebGL context.
@@ -136,7 +137,8 @@ Phases: `lobby -> countdown (5 s) -> playing -> talk (20 s) -> vote -> result (7
 - A lost player has 30 s to come back. Nobody new can join a running game.
 
 ### Campus exploring (non-game)
-- **"Explore alone"** (`solo`) needs no login and no server. Click anywhere on the big map to teleport.
+- **"Explore alone"** (`solo`) needs no login and no server. A tap on the big map teleports. The big map zooms (wheel, two fingers, + and −) and can be dragged; in a game it zooms too, but a tap does nothing.
+- **Task stands, meeting tables, task list and task marks exist only while a game is played** (`net.props`): they are neither drawn nor solid while exploring or waiting. `CollisionWorld.fenced()` is the world with them, the plain one is without. There is no view from above any more; the owner did not want it.
 - **"Explore together"** (`phase: 'tour'`) is a separate multiplayer free-roam mode (does **not** break the 8-player game rule — no impostor game can start from it):
   - Created via `net.createTour()` (`client.create('campus', { name, look, mode: 'tour' })`), joined via the same 4-letter room code.
   - **Requires the Colyseus server (`2567`) to be running locally** (otherwise the UI shows `"সার্ভারের সাথে যোগাযোগ করা যাচ্ছে না।"`).
@@ -183,7 +185,8 @@ cd "E:\Among Us PSTU"; node tools/build-map.mjs; node tools/check-map.mjs
 - The water level of all ponds is `WATER_Y` in `client/src/water-reflection.ts` (1.15 m below the ground); banks and bed follow it. The piles of both bridges reach down to -3.2.
 - `client/src/pond-grass.ts` plants the long grass along all ponds. The ground is painted flat over everything solid, so whatever reaches below y = 0 in a pond needs `afterGround()`, and `trimBuried()` if a part of it is buried (`ground.ts`; the bridges use both).
 - Paris Road, walking from First Gate: 12 ordinary trees by hand (and one of the map) on the left (north), 23 coconut palms on the right by the pond. They are `PARIS` in `shared/trees.ts`, which also takes out the palms the map has on the left; all other trees keep their places.
-- The credit "© OpenStreetMap contributors" must stay visible.
+- **After building or moving anything solid run `node tools/solids.mjs`.** It opens the game, finds everything between knee and head height that players could walk into, and writes the outlines to `shared/solids.json` (generated, never edit by hand). Bushes, hedges and grass stay soft.
+- The credit "© OpenStreetMap contributors" is required by the licence. It stands at the end of the settings window; the owner does not want it on the game screen, and it may not disappear altogether.
 
 ## 10. Login
 
@@ -217,7 +220,7 @@ Working:
 - Core game: map, movement, rooms, roles, tasks, meetings, voting, voice with noise removal, sound and music, login, phone layout, full screen, back button, auto run, ID card first page (split into Game & Explore Campus sections).
 - **Explore Together (`tour`) mode:** full campus access, click-to-teleport, live peer positions on minimap & big map, text chat & voice chat.
 - **Visual & graphics upgrade:** procedural PBR (`pbr.ts`), normal/roughness/AO maps, soft directional shadows, foliage SSS, real-time planar water reflection (`water-reflection.ts`), water caustics, Fresnel rim light, volumetric fog, emissive bloom & ACES filmic tone mapping (`postfx.ts`).
-- **Environment & time/weather (`environment.ts`):** Sunrise (cool with a soft gold sun, 5:30) / Day / Sunset (warm) / Night + Clear / Rain / Snowfall selectors in settings (`#sound-panel`), balanced night brightness with dark horizon beyond optical limit, streetlamps and window lights (`resolveLamps()`: from 18:00 until 5:30, off by day), and lit building room windows at night.
+- **Environment & time/weather (`environment.ts`):** Sunrise (cool with a soft gold sun, 5:30) / Day / Sunset (warm) / Night + Clear / Rain / Snowfall selectors in settings (`#options-panel`, the gear beside the speaker), balanced night brightness with dark horizon beyond optical limit, streetlamps and window lights (`resolveLamps()`: from 18:00 until 5:30, off by day), and lit building room windows at night.
 - **Rebuilt PSTU landmarks & flora:** leaf-card trees & bushes, Obodan Chinho, Admin Building, Transport Section (east-side Bus Shed, Transportation Building, 2 rusty old buses, octagonal planter; dark MPV removed), Health Care Centre (brick porch, white upper wing, circular solar table + benches), TSC south-east corner, 7-panel graffiti wall, Shahid Minar front trees removed, and road surfaces updated (main campus `pitch`, Paris Road `brick`, Pirtola Bridge to Hall Road `concrete`).
 
 Recent commits:

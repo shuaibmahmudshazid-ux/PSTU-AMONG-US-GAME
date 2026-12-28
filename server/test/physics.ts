@@ -6,6 +6,7 @@ import { BENCHES } from '../../shared/campus-props.ts';
 import { FENCES, PLANTERS } from '../../shared/roadside.ts';
 import { startSpot } from '../../shared/game.ts';
 import { ZONE_BY_ID } from '../../shared/zones.ts';
+import { TASKS } from '../../shared/tasks.ts';
 import { atRest, type Body, KEY_JUMP, KEY_RUN, place, pushApart, RUN, simulate, TICK, WALK } from '../../shared/physics.ts';
 
 let failed = 0;
@@ -99,6 +100,13 @@ check('pavilion and umbrella can be entered', [[-4, 16.5], [3, 21.2]].every(([v,
   for (let i = 0; i < 60; i++) { const d = Math.hypot(t[0] - b.x, t[1] - b.z) || 1; simulate(world, b, [0, Math.round(((t[0] - b.x) / d) * 100), Math.round(((t[1] - b.z) / d) * 100), 0]); }
   return Math.hypot(t[0] - b.x, t[1] - b.z) < 0.4;
 }));
+
+// Task stands and tables: only in the world of a game.
+const game = world.fenced(ZONE_BY_ID.get('pond')!.rect), stand = TASKS.find((t) => t.zone === 'pond')!.at;
+check('task stands and tables are solid in a game', !game.isFree(...stand) && !game.isFree(...table));
+check('and not there while exploring', world.isFree(...stand) && world.isFree(...table));
+// Things found by tools/solids.mjs: a bus, the tree bench and a wall of the Transport Section.
+check('nobody walks into a parked bus', ([[-361.5, 80], [-358, 80.6], [-354, 74.2], [-344.5, 72.8]] as const).every(([x, z]) => !world.isFree(x, z)));
 
 // Random running and jumping everywhere.
 let bad = 0, sum = 0, n = 0; const t1 = performance.now();

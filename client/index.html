@@ -32,14 +32,13 @@
   <div id="tags"></div>
   <div id="info"><strong id="near"></strong><span id="detail"></span></div>
   <canvas id="minimap" title="বড় ম্যাপ (M)" data-en-title="Large map (M)"></canvas>
-  <div id="help" class="desktop" data-en="WASD: walk · Shift: run · Space: jump · Mouse: camera · M: map · T: from above · E: task · R: report · F: meeting · V: mic">WASD: হাঁটা · Shift: দৌড় · Space: লাফ · Mouse: ক্যামেরা · M: ম্যাপ · T: ওপর থেকে · E: টাস্ক · R: রিপোর্ট · F: মিটিং · V: মাইক</div>
+  <div id="help" class="desktop"><span data-en="WASD: walk · Shift: run · Space: jump · Mouse: camera · M: map">WASD: হাঁটা · Shift: দৌড় · Space: লাফ · Mouse: ক্যামেরা · M: ম্যাপ</span><span id="help-game" data-en=" · E: task · R: report · F: meeting · V: mic"> · E: টাস্ক · R: রিপোর্ট · F: মিটিং · V: মাইক</span></div>
   <div id="tasks" hidden><b id="tasks-title"></b><div id="tasks-meter"><i id="tasks-bar"></i></div><small id="tasks-note" hidden data-en="Fake tasks. Go there and pretend to do them.">নকল টাস্ক। এগুলোর কাছে গিয়ে করার ভান করো।</small><ul id="tasks-list"></ul></div>
-  <button id="top" type="button" data-en="From above">ওপর থেকে</button>
   <div id="stick"><i></i></div>
   <button id="run" type="button" data-en="Run">দৌড়</button>
   <button id="jump" type="button" data-en="Jump">লাফ</button>
   <div id="bigmap" hidden>
-    <div id="bigmap-bar"><span id="bigmap-text"></span><button id="close" type="button" data-en="Close">বন্ধ</button></div>
+    <div id="bigmap-bar"><span id="bigmap-text"></span><button id="map-out" type="button" class="quiet" aria-label="ছোট করো" data-en-aria-label="Zoom out">−</button><button id="map-in" type="button" class="quiet" aria-label="বড় করো" data-en-aria-label="Zoom in">+</button><button id="close" type="button" data-en="Close">বন্ধ</button></div>
     <canvas id="bigcanvas"></canvas>
   </div>
   <div id="hud" hidden><b id="role" hidden></b><span id="hud-text"></span><button id="update" type="button" hidden data-en="New version: load">নতুন ভার্সন: লোড করো</button><button id="stop" type="button" hidden data-en="End the game">খেলা শেষ করো</button></div>
@@ -99,6 +98,7 @@
       <div class="row home-tools">
         <div class="lang" role="group" aria-label="ভাষা / Language"></div>
         <button id="sound-home" type="button" class="quiet sound-button" aria-label="সাউন্ড সেটিংস" title="সাউন্ড সেটিংস" data-en-aria-label="Sound settings" data-en-title="Sound settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9Z"/><path class="line" d="M16 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="slash" d="M4 3l16 18"/></svg></button>
+        <button id="options-home" type="button" class="quiet sound-button" aria-label="সেটিংস" title="সেটিংস" data-en-aria-label="Settings" data-en-title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 2h3.6l.5 2.7 1.7.7 2.3-1.6 2.5 2.5-1.6 2.3.7 1.7 2.7.5v3.6l-2.7.5-.7 1.7 1.6 2.3-2.5 2.5-2.3-1.6-1.7.7-.5 2.7h-3.6l-.5-2.7-1.7-.7-2.3 1.6-2.5-2.5 1.6-2.3-.7-1.7L1.4 14.4v-3.6l2.7-.5.7-1.7-1.6-2.3 2.5-2.5L8 5.4l1.7-.7ZM12 8.8a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z" fill-rule="evenodd"/></svg></button>
         <button id="full-home" type="button" class="quiet sound-button" aria-label="ফুলস্ক্রিন" title="ফুলস্ক্রিন" data-en-aria-label="Full screen" data-en-title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
       </div>
     </div>
@@ -148,12 +148,18 @@
   </div></div>
   <div id="talkers" hidden></div>
   <button id="sound-solo" type="button" class="quiet sound-button" aria-label="সাউন্ড সেটিংস" title="সাউন্ড সেটিংস" data-en-aria-label="Sound settings" data-en-title="Sound settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9Z"/><path class="line" d="M16 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="slash" d="M4 3l16 18"/></svg></button>
+  <button id="options-solo" type="button" class="quiet sound-button" aria-label="সেটিংস" title="সেটিংস" data-en-aria-label="Settings" data-en-title="Settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 2h3.6l.5 2.7 1.7.7 2.3-1.6 2.5 2.5-1.6 2.3.7 1.7 2.7.5v3.6l-2.7.5-.7 1.7 1.6 2.3-2.5 2.5-2.3-1.6-1.7.7-.5 2.7h-3.6l-.5-2.7-1.7-.7-2.3 1.6-2.5-2.5 1.6-2.3-.7-1.7L1.4 14.4v-3.6l2.7-.5.7-1.7-1.6-2.3 2.5-2.5L8 5.4l1.7-.7ZM12 8.8a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z" fill-rule="evenodd"/></svg></button>
   <section id="sound-panel" class="panel" hidden role="dialog" aria-labelledby="sound-title">
-    <div class="row"><h2 id="sound-title" data-en="Settings">সেটিংস</h2><button id="sound-close" type="button" class="quiet" data-en="Close">বন্ধ</button></div>
+    <div class="row"><h2 id="sound-title" data-en="Sound">সাউন্ড</h2><button id="sound-close" type="button" class="quiet" data-en="Close">বন্ধ</button></div>
     <div id="sound-box">
       <label class="row"><span data-en="Game sound">গেমের সাউন্ড</span><input id="sound-on" type="checkbox"></label>
       <label for="sound-music" data-en="Music">মিউজিক</label><input id="sound-music" type="range" min="0" max="100" step="5">
       <label for="sound-effects" data-en="Sound effects">সাউন্ড ইফেক্ট</label><input id="sound-effects" type="range" min="0" max="100" step="5">
+    </div>
+  </section>
+  <section id="options-panel" class="panel" hidden role="dialog" aria-labelledby="options-title">
+    <div class="row"><h2 id="options-title" data-en="Settings">সেটিংস</h2><button id="options-close" type="button" class="quiet" data-en="Close">বন্ধ</button></div>
+    <div id="options-box">
       <label for="env-time" data-en="Time of day">সময়</label>
       <select id="env-time">
         <option value="auto" data-en="Auto (Real time)">অটো (আসল সময়)</option>
@@ -171,6 +177,7 @@
       </select>
       <button id="full" type="button" class="quiet"></button>
       <small id="build"></small>
+      <small><span data-en="Map data:">ম্যাপের তথ্য:</span> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></small>
     </div>
   </section>
   <section id="voice-panel" class="panel" hidden role="dialog" aria-labelledby="voice-title">
@@ -203,7 +210,7 @@
     </div>
   </section>
   <button id="leave" type="button" class="quiet" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg><span id="leave-text"></span></button>
-  <footer><span id="stats"></span> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>
+  <footer><span id="stats"></span></footer>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

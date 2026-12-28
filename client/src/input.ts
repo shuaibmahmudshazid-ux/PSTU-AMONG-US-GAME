@@ -1,5 +1,3 @@
-import { tr } from './lang.ts';
-
 const STICK_RADIUS = 50;
 
 /** Keyboard + mouse on PC; left-thumb joystick + right-thumb swipe on phones. */
@@ -8,9 +6,6 @@ export class Input {
   yaw = 0;
   pitch = 0.28;
   distance = 6.5;
-  topView = false;
-  canTop = true;
-  topZoom = 1; // 1 = whole campus
   onMap = () => {};
   private keys = new Set<string>();
   private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
@@ -18,12 +13,10 @@ export class Input {
   private runLocked = false;
   private jumpAt = -Infinity;
 
-  constructor(canvas: HTMLElement, stickEl: HTMLElement, private runButton: HTMLElement, jumpButton: HTMLElement, private topButton: HTMLElement) {
-    topButton.addEventListener('click', () => this.toggleTop());
+  constructor(canvas: HTMLElement, stickEl: HTMLElement, private runButton: HTMLElement, jumpButton: HTMLElement) {
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return; // typing a name
       if (e.code === 'KeyM' && !e.repeat) this.onMap();
-      if (e.code === 'KeyT' && !e.repeat) this.toggleTop();
       if (e.code === 'Space' && !e.repeat) this.jumpAt = performance.now();
       if (e.code.startsWith('Arrow') || (e.code === 'Space' && !(e.target instanceof HTMLButtonElement))) e.preventDefault();
       this.keys.add(e.code);
@@ -36,7 +29,6 @@ export class Input {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      if (this.topView) { this.topZoom = Math.max(0.12, Math.min(1, this.topZoom * Math.exp(e.deltaY * 0.001))); return; }
       this.distance = Math.max(2.5, Math.min(40, this.distance * Math.exp(e.deltaY * 0.001)));
     }, { passive: false });
 
@@ -79,18 +71,6 @@ export class Input {
   /** One press on "run" and the player runs by itself, where the camera looks; the stick still steers. */
   autoRun(on: boolean) { this.runLocked = on; this.runButton.classList.toggle('on', on); this.runButton.setAttribute('aria-pressed', String(on)); }
 
-  toggleTop() {
-    if (!this.topView && !this.canTop) return;
-    this.autoRun(false);
-    this.topView = !this.topView;
-    this.topButton.classList.toggle('on', this.topView);
-    document.body.classList.toggle('top-view', this.topView);
-    // Both texts go into the page's own language data, so changing the language later keeps the right one.
-    const [bn, en] = this.topView ? ['নিচে নামো', 'Go down'] : ['ওপর থেকে', 'From above'];
-    Object.assign(this.topButton.dataset, { bn, en });
-    this.topButton.textContent = tr(bn, en);
-  }
-
   /** World-space direction (length 0..1), relative to the camera. */
   direction(): [number, number] {
     if (!this.enabled) { if (this.runLocked) this.autoRun(false); return [0, 0]; } // a meeting, a task or the map ends the run
@@ -103,8 +83,7 @@ export class Input {
       right = 0; fwd = len = 1;
     }
     if (len > 1) { right /= len; fwd /= len; }
-    const yaw = this.topView ? 0 : this.yaw; // north is up in the top view
-    const s = Math.sin(yaw), c = Math.cos(yaw);
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     return [right * c - fwd * s, -right * s - fwd * c];
   }
 

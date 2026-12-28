@@ -27,12 +27,12 @@ export class ZoneFence {
     scene.add(this.mesh);
   }
 
-  /** Every frame. `far`: seen from high above. */
-  update(rect: Rect | null, x: number, z: number, far: boolean) {
+  /** Every frame. */
+  update(rect: Rect | null, x: number, z: number) {
     this.mesh.visible = !!rect;
     if (!rect) return;
     const { uniforms } = this.mesh.material;
-    uniforms.me.value.set(x, z); uniforms.reach.value = far ? 3000 : 40;
+    uniforms.me.value.set(x, z);
     if (this.shown === rect.join()) return;
     this.shown = rect.join();
     const [x0, z0, x1, z1] = rect, corners = [[x0, z0], [x1, z0], [x1, z1], [x0, z1], [x0, z0]], pos: number[] = [], run: number[] = [], index: number[] = [];

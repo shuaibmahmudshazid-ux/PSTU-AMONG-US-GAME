@@ -58,7 +58,7 @@ export class Others {
     this.all.delete(id);
   }
 
-  update(dt: number, camera: THREE.Camera, x: number, z: number, scale: number, topView: boolean, ghosts: boolean) {
+  update(dt: number, camera: THREE.Camera, x: number, z: number, ghosts: boolean) {
     const t = performance.now() - DELAY, w = this.tags.clientWidth, h = this.tags.clientHeight;
     for (const o of this.all.values()) {
       const s = o.samples;
@@ -69,13 +69,13 @@ export class Others {
       o.x = nx; o.z = nz;
       const d = Math.hypot(nx - x, nz - z), root = o.model.root;
       const there = o.alive || ghosts; // the living never see a ghost
-      root.visible = there && (topView || d < DRAW_RANGE);
-      root.position.set(nx, y, nz); root.scale.setScalar(scale);
+      root.visible = there && d < DRAW_RANGE;
+      root.position.set(nx, y, nz);
       if (root.visible) o.model.update(dt, o.speed, b.heading, y - this.world.floorAt(nx, nz, y));
       // Names never show through walls: that would give away who hides where.
       if ((o.look -= dt) <= 0) { o.look = 0.15; o.seen = d < NAME_RANGE && this.world.clearFraction([x, 1.7, z], [nx, 1.7, nz]) === 1; }
-      this.v.set(nx, y + 2.25 * scale, nz).project(camera);
-      o.tag.hidden = !there || !(topView || o.seen) || this.v.z > 1 || Math.abs(this.v.x) > 1 || Math.abs(this.v.y) > 1;
+      this.v.set(nx, y + 2.25, nz).project(camera);
+      o.tag.hidden = !there || !o.seen || this.v.z > 1 || Math.abs(this.v.x) > 1 || Math.abs(this.v.y) > 1;
       if (!o.tag.hidden) o.tag.style.transform = `translate(${((this.v.x * 0.5 + 0.5) * w).toFixed(1)}px, ${((0.5 - this.v.y * 0.5) * h).toFixed(1)}px) translate(-50%, -100%)`;
     }
   }

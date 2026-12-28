@@ -11,6 +11,7 @@ import { cementBridgeObstacles, cementDeckHeight } from './pirtola-bridge.ts';
 import { inRect, type Rect, tableObstacles } from './zones.ts';
 import { taskObstacles } from './tasks.ts';
 import { plantTrees, TRUNK, type Tree } from './trees.ts';
+import solids from './solids.json';
 
 export const PLAYER_RADIUS = 0.45;
 const CELL = 16;
@@ -37,11 +38,12 @@ export function distToSegment(x: number, z: number, a: Pt, b: Pt): number {
 
 /** height: what the camera cannot see through (0 = ignore). top: players can jump onto it at this height. */
 export interface Obstacle { ring: Pt[]; height: number; top?: number }
+interface Solid { ring: Pt[]; holes: Pt[][]; top: number }
 interface Wall { a: Pt; b: Pt; height: number; top: number }
 
 export class CollisionWorld {
   private grid = new Map<string, Wall[]>();
-  private solids = new Map<string, { ring: Pt[]; holes: Pt[][]; top: number }[]>();
+  private solids = new Map<string, Solid[]>();
   private trunks = new Map<string, { at: Pt; r: number }[]>();
   readonly trees: Tree[];
   private roadParts = new Map<string, { a: Pt; b: Pt; half: number }[]>();
@@ -49,15 +51,15 @@ export class CollisionWorld {
   private map: GameMap;
   private obstacles: Obstacle[];
   private fence: Rect | null = null;
+  // Task stands and meeting tables only exist while a game is played, which is when there is a fence.
+  private props = { grid: new Map<string, Wall[]>(), solids: new Map<string, Solid[]>() };
+  private playing = true;
 
   constructor(map: GameMap) {
     this.map = map;
-    this.obstacles = [...mainGateObstacles(map), ...firstGateObstacles(map), ...minarObstacles(map), ...roadsideObstacles(), ...campusObstacles(), ...libraryObstacles(), ...taskObstacles(), ...tableObstacles(), ...bridgeObstacles(), ...cementBridgeObstacles(),
+    this.obstacles = [...mainGateObstacles(map), ...firstGateObstacles(map), ...minarObstacles(map), ...roadsideObstacles(), ...campusObstacles(), ...libraryObstacles(), ...bridgeObstacles(), ...cementBridgeObstacles(),
       ...map.houses.map((h) => ({ ring: h.ring, height: h.h + 0.6 }))];
-    for (const { ring, height, top = Infinity } of this.obstacles) {
-      ring.forEach((a, i) => this.addWall({ a, b: ring[(i + 1) % ring.length], height, top }));
-      this.index(this.solids, ring, 1, { ring, holes: [], top });
-    }
+    for (const o of this.obstacles) this.addObstacle(o);
     for (const b of map.buildings) this.index(this.solids, b.outer, 0, { ring: b.outer, holes: b.holes, top: Infinity });
     for (const r of map.roads) r.points.slice(1).forEach((b, i) =>
       this.index(this.roadParts, [r.points[i], b], r.width / 2 + ROAD_MARGIN, { a: r.points[i], b, half: r.width / 2 }));
@@ -67,14 +69,23 @@ export class CollisionWorld {
         ring.forEach((a, i) => this.addWall({ a, b: ring[(i + 1) % ring.length], height, top: Infinity }));
       }
     }
-    this.trees = plantTrees(map, this);
+    for (const o of [...taskObstacles(), ...tableObstacles()]) this.addObstacle(o, this.props.grid, this.props.solids);
+    this.trees = plantTrees(map, this); // while the props are there: no tree may stand in one
+    this.playing = false;
+    // Found by tools/solids.mjs. After the trees, so that these keep their places.
+    for (const o of solids as Obstacle[]) this.addObstacle(o);
     for (const { at, kind, scale } of this.trees) this.index(this.trunks, [at], 1, { at, r: TRUNK[kind] * scale + PLAYER_RADIUS });
   }
 
-  /** The same world, but nobody gets out of `rect`. Shares everything, so it costs nothing. */
+  private addObstacle({ ring, height, top = Infinity }: Obstacle, grid = this.grid, solids = this.solids) {
+    ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]; this.index(grid, [a, b], 1, { a, b, height, top }); });
+    this.index(solids, ring, 1, { ring, holes: [], top });
+  }
+
+  /** The world of a game: nobody gets out of `rect`, and the task stands and tables are there. Shares everything, so it costs nothing. */
   fenced(rect: Rect): CollisionWorld {
     const w = Object.create(this) as CollisionWorld;
-    w.fence = rect;
+    w.fence = rect; w.playing = true;
     return w;
   }
 
@@ -94,7 +105,12 @@ export class CollisionWorld {
   }
 
   private wallsAt(x: number, z: number): Wall[] {
-    return this.grid.get(cellOf(x, z)) ?? [];
+    const key = cellOf(x, z), walls = this.grid.get(key) ?? [], props = this.playing && this.props.grid.get(key);
+    return props ? [...walls, ...props] : walls;
+  }
+  private solidsAt(x: number, z: number): Solid[] {
+    const key = cellOf(x, z), solids = this.solids.get(key) ?? [], props = this.playing && this.props.solids.get(key);
+    return props ? [...solids, ...props] : solids;
   }
 
   /** margin: at most ROAD_MARGIN meters. */
@@ -108,13 +124,13 @@ export class CollisionWorld {
   }
 
   insideBuilding(x: number, z: number, y = 0): boolean {
-    return (this.solids.get(cellOf(x, z)) ?? []).some((s) => y < s.top - STEP && pointInRing(x, z, s.ring) && !s.holes.some((h) => pointInRing(x, z, h)));
+    return this.solidsAt(x, z).some((s) => y < s.top - STEP && pointInRing(x, z, s.ring) && !s.holes.some((h) => pointInRing(x, z, h)));
   }
 
   /** Height of the ground, or of the low thing that someone at height y stands on or above. */
   floorAt(x: number, z: number, y: number): number {
     let floor = Math.max(0, deckHeight(x, z), cementDeckHeight(x, z));
-    for (const { ring, top } of this.solids.get(cellOf(x, z)) ?? []) {
+    for (const { ring, top } of this.solidsAt(x, z)) {
       if (top > floor && y >= top - STEP && (pointInRing(x, z, ring)
         || ring.some((a, i) => distToSegment(x, z, a, ring[(i + 1) % ring.length]) < PLAYER_RADIUS - 0.001))) floor = top;
     }
@@ -124,7 +140,7 @@ export class CollisionWorld {
   /** Direction off the edge, for someone standing mostly beside a low thing instead of on it. */
   offEdge(x: number, z: number, y: number): Pt | null {
     let best = Infinity, out: Pt | null = null;
-    for (const { ring, top } of this.solids.get(cellOf(x, z)) ?? []) {
+    for (const { ring, top } of this.solidsAt(x, z)) {
       if (Math.abs(y - top) > STEP) continue;
       if (pointInRing(x, z, ring)) return null;
       ring.forEach((a, i) => {
