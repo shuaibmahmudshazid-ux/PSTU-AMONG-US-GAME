@@ -22,6 +22,7 @@ export class Lobby {
   constructor(private net: Net, wardrobe: { look: number }, private onSolo: () => void) {
     localStorage.setItem('pstu-card', this.cardId);
     this.name.value = localStorage.getItem('pstu-name') ?? '';
+    this.name.addEventListener('change', () => localStorage.setItem('pstu-name', cleanName(this.name.value)));
     net.token = () => this.login.token();
     net.onLogin = () => void this.login.out();
     $('google-out').addEventListener('click', () => { net.error = ''; void this.login.out(); });
@@ -111,6 +112,14 @@ export class Lobby {
     this.busy = true; this.draw();
     await enter(name);
     this.busy = false; this.draw();
+  }
+
+  /** May the page be loaded again right now, for a newer version? */
+  get leisure(): 'free' | 'walking' | 'busy' {
+    if (this.net.room || this.busy || this.login.busy) return 'busy';
+    if (this.solo) return 'walking';
+    const typed = this.code.value !== cleanCode(new URLSearchParams(location.search).get('room') ?? '');
+    return typed || document.activeElement instanceof HTMLInputElement ? 'busy' : 'free';
   }
 
   /** True while the player may walk around (paused while typing in tour text chat). */

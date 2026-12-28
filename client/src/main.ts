@@ -1,4 +1,5 @@
 import './style.css';
+import { updatesWhen } from './updates.ts';
 import * as THREE from 'three';
 import { map } from '../../shared/map.ts';
 import { CollisionWorld, distToSegment, pointInRing } from '../../shared/collision.ts';
@@ -90,6 +91,7 @@ net.put([sx, sz]);
 const others = new Others(scene, $('tags'), world);
 const wardrobe = new Wardrobe(net, () => net.onChange());
 const lobby = new Lobby(net, wardrobe, () => net.put([sx, sz]));
+updatesWhen(() => lobby.leisure);
 const match = new Match(net, scene, world, () => { if (view.open) view.toggle(); });
 const tasks = new Tasks(scene, net, lobby);
 const voice = new Voice(net, world), voiceUi = new VoiceUi(voice, net, others);

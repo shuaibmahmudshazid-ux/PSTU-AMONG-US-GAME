@@ -4,6 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>PSTU IMPOSTER</title>
+  <script>
+    // A page from the phone's memory may ask for files that are no longer online: load the page itself again, once a minute at most.
+    addEventListener('error', function (e) {
+      var file = e.target && (e.target.src || e.target.href);
+      if (!navigator.onLine || typeof file !== 'string' || file.indexOf(location.origin + '/assets/')) return;
+      try { if (Date.now() - Number(sessionStorage.getItem('pstu-retry') || 0) < 60000) return; sessionStorage.setItem('pstu-retry', Date.now()); } catch (x) { return; }
+      location.reload();
+    }, true);
+  </script>
   <style id="boot">
     html,body{margin:0;height:100%;background:#08113e;overflow:hidden;font-family:system-ui,"Noto Sans Bengali",sans-serif}
     body>*:not(#loader){opacity:0}
@@ -33,7 +42,7 @@
     <div id="bigmap-bar"><span id="bigmap-text"></span><button id="close" type="button" data-en="Close">বন্ধ</button></div>
     <canvas id="bigcanvas"></canvas>
   </div>
-  <div id="hud" hidden><b id="role" hidden></b><span id="hud-text"></span><button id="stop" type="button" hidden data-en="End the game">খেলা শেষ করো</button></div>
+  <div id="hud" hidden><b id="role" hidden></b><span id="hud-text"></span><button id="update" type="button" hidden data-en="New version: load">নতুন ভার্সন: লোড করো</button><button id="stop" type="button" hidden data-en="End the game">খেলা শেষ করো</button></div>
   <div id="actions">
     <button id="use" type="button" hidden><span data-en="Task">টাস্ক</span><small class="desktop">E</small></button>
     <button id="report" type="button" hidden><span data-en="Report">রিপোর্ট</span><small class="desktop">R</small></button>
@@ -161,6 +170,7 @@
         <option value="clear" data-en="Clear">স্বাভাবিক</option>
       </select>
       <button id="full" type="button" class="quiet"></button>
+      <small id="build"></small>
     </div>
   </section>
   <section id="voice-panel" class="panel" hidden role="dialog" aria-labelledby="voice-title">

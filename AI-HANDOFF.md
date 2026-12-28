@@ -204,7 +204,12 @@ A push to `main` publishes by itself:
   **That ends every running game**, so warn the owner first.
 
 In Vercel the Root Directory must be the repository root, not `client`, and `VITE_SERVER_URL` must be set.
-Check after a push that the live page has the new code. Details are in `DEPLOY.md`.
+Check after a push that the live page has the new code. The settings window shows the version (time of the build and commit).
+
+Phones keep a tab open for days, so an open page looks for a newer version itself (`client/src/updates.ts` compares its own number
+with `/version.json`, made by `vite.config.ts`). On the first page it loads it at once; somebody exploring alone gets a button; in a room nothing happens
+until they leave. `vercel.json` forbids keeping the page itself (`no-store`), while files in `/assets` are kept for a year.
+ Details are in `DEPLOY.md`.
 
 ## 12. State and open points
 
