@@ -1,7 +1,6 @@
-const EDGE = 28, EDGE_SPEED = 520; // pixels from the edge; pixels of mouse movement per second
 const STICK_RADIUS = 50, SENSE = 'pstu-camera';
 
-/** As in other third-person games. PC: WASD, mouse, Shift (while held) or T (stays on) to run. Phone: stick on the left (pushed far up = sprint), swipe on the right, two fingers zoom. */
+/** PC: WASD + Shift/T to move, click screen for Pointer Lock mouse camera, scroll wheel to zoom, Esc to unlock. Phone: stick on the left (pushed far up = sprint), swipe on the right, two fingers zoom. */
 export class Input {
   enabled = true;
   yaw = 0;
@@ -9,6 +8,7 @@ export class Input {
   distance = 5;
   sense = Number(localStorage.getItem(SENSE)) || 1; // how fast the camera turns
   onMap = () => {};
+  onUnlock = () => {}; // called when user exits pointer lock (Esc) during active play
   private keys = new Set<string>();
   private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
   private look = { id: -1, x: 0, y: 0 };
@@ -17,17 +17,21 @@ export class Input {
   private lit = false;
   private runLocked = false;
   private jumpAt = -Infinity;
-  private free = false;      // moving the mouse turns the camera, without a button
-  private asked = -Infinity;
-  private cursor: { x: number; y: number } | null = null; // while it is not held
-  private released = false;    // the player pressed Esc to get the cursor back; a click on the picture hides it again
+  private free = false; // pointer-lock mouse camera active only during walking gameplay/explore
+  private owed = { x: 0, y: 0 }; // buffered mouse deltas smoothed frame-by-frame
+  private raw = true; // request unadjustedMovement when supported
 
-  // Played with fingers or a pen? Then the cursor is never held: a browser that holds it gives the picture no more touches,
-  // and tablets with a pen say that they have a mouse.
+  // Played with fingers or a pen? Some tablets with a pen report a mouse.
   private fingers = matchMedia('(pointer: coarse)').matches;
-  private hovers = 0;          // moves of a mouse without a button: a finger cannot do that
+  private hovers = 0; // moves of a mouse without a button: a finger cannot do that
 
-  constructor(private canvas: HTMLElement, private stickEl: HTMLElement, private runButton: HTMLElement, jumpButton: HTMLElement) {
+  constructor(
+    private canvas: HTMLElement,
+    private stickEl: HTMLElement,
+    private runButton: HTMLElement,
+    jumpButton: HTMLElement,
+    private lockHint?: HTMLElement | null,
+  ) {
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return; // typing a name
       if (e.code === 'KeyM' && !e.repeat) this.onMap();
@@ -35,13 +39,12 @@ export class Input {
       if (e.code === 'Space' && !e.repeat) this.jumpAt = performance.now();
       if (e.code.startsWith('Arrow') || (e.code === 'Space' && !(e.target instanceof HTMLButtonElement))) e.preventDefault();
       this.keys.add(e.code);
-      if (this.free && !e.repeat && /^(Key[WASDT]|Arrow|Space|Shift)/.test(e.code)) { this.released = false; this.hold(); } // walking on: no need for the cursor any more
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     // A clicked button must not keep the focus: Space would press it again instead of jumping.
     addEventListener('click', (e) => { if (e.detail && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur(); });
     jumpButton.addEventListener('pointerdown', () => { this.jumpAt = performance.now(); });
-    addEventListener('blur', () => this.keys.clear());
+    addEventListener('blur', () => { this.keys.clear(); this.letGo(); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -60,27 +63,29 @@ export class Input {
       if (e.isPrimary && e.pointerType === 'touch') this.letGo(); // the first finger: no other can still be down, even if the browser never said so
     }, true);
 
-    // Mouse: while walking about, the cursor is hidden and held, so that the camera can turn on and on.
+    // Mouse: Pointer Lock API for smooth FPS/TPS camera rotation; never interferes with UI when unlocked.
     document.addEventListener('mousemove', (e) => {
-      if (this.fingers) return; // a tap sends one as well
-      const held = document.pointerLockElement === canvas;
-      this.cursor = !held && e.target === canvas ? { x: e.clientX, y: e.clientY } : null;
-      if (!this.free || (!held && e.target !== canvas)) return;
-      // The browser refuses to hold the cursor right after it let go (a window was closed): ask again a little later.
-      if (!held && !this.released && performance.now() - this.asked > 700) this.hold();
-      const cut = (v: number) => Math.max(-150, Math.min(150, v)); // browsers now and then report a wild jump
-      this.turn(cut(e.movementX) * 0.55, cut(e.movementY) * 0.6);
+      if (this.fingers || !this.free || document.pointerLockElement !== canvas) return;
+      const cut = (v: number) => Math.max(-150, Math.min(150, v)); // clamp occasional browser jump
+      this.owed.x += cut(e.movementX) * 0.55; this.owed.y += cut(e.movementY) * 0.6;
     });
-    document.documentElement.addEventListener('mouseleave', () => { this.cursor = null; });
-    // Lost with Esc: the player wants the cursor. Lost with the window: it is held again on the way back.
-    document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && this.fingers) document.exitPointerLock(); else if (document.pointerLockElement) this.cursor = null; else if (this.free && document.hasFocus()) this.released = true; });
-    addEventListener('focus', () => { if (this.free && !this.released) this.hold(); });
-    canvas.addEventListener('click', (e) => { if (!this.fingers && this.free) { this.released = false; this.hold(); } });
+    document.addEventListener('pointerlockchange', () => {
+      const locked = document.pointerLockElement === canvas;
+      if (locked && (this.fingers || !this.free)) document.exitPointerLock();
+      if (!locked) {
+        this.owed.x = this.owed.y = 0;
+        if (this.free && !this.fingers && document.hasFocus()) this.onUnlock();
+      }
+      this.syncHint();
+    });
+    canvas.addEventListener('click', () => {
+      if (!this.fingers && this.free && document.pointerLockElement !== canvas) this.hold();
+    });
 
     const knob = stickEl.firstElementChild as HTMLElement;
     canvas.addEventListener('pointerdown', (e) => {
-      if (!this.fingers && this.free) return;
-      // The stick comes to the thumb, anywhere in the lower left; everything else turns the camera.
+      if (!this.fingers && this.free) return; // desktop uses pointer lock on click
+      // Touch: stick on lower-left, drag elsewhere rotates, second finger pinches.
       if (this.fingers && e.clientX < innerWidth * 0.45 && e.clientY >= innerHeight * 0.42 && this.stick.id < 0) {
         this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
         stickEl.style.cssText = `left:${e.clientX}px;top:${e.clientY}px;bottom:auto`; stickEl.classList.add('held');
@@ -120,9 +125,8 @@ export class Input {
 
   private touching(on: boolean) {
     this.fingers = on; document.body.classList.toggle('touch', on);
-    if (!on) return;
-    this.cursor = null;
-    if (document.pointerLockElement) document.exitPointerLock();
+    if (on && document.pointerLockElement === this.canvas) document.exitPointerLock();
+    this.syncHint();
   }
   private dropStick() {
     this.stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
@@ -138,24 +142,38 @@ export class Input {
     this.pitch = Math.max(-0.35, Math.min(1.4, this.pitch + dy * 0.004 * this.sense));
   }
 
-  /** Every frame: does the mouse turn the camera now? Not in windows and the waiting room, where the cursor is needed. */
+  private syncHint() {
+    if (!this.lockHint) return;
+    this.lockHint.hidden = this.fingers || !this.free || document.pointerLockElement === this.canvas;
+  }
+
+  /** Requests Pointer Lock from a user gesture (e.g. clicking Resume or canvas). */
+  lock() { this.hold(); }
+
+  private hold() {
+    if (this.fingers || !matchMedia('(any-pointer: fine)').matches || document.pointerLockElement === this.canvas) return;
+    try {
+      void Promise.resolve(this.canvas.requestPointerLock(this.raw ? { unadjustedMovement: true } : undefined)).catch((e: Error) => {
+        if (e?.name === 'NotSupportedError' && this.raw) { this.raw = false; this.hold(); }
+      });
+    } catch { /* browser declined */ }
+  }
+
+  /** Smoothly applies pointer-locked mouse rotation, exits lock when UI/menus open, and syncs the unlock hint. */
   mouseLook(on: boolean, dt: number) {
-    // Not held (the browser may refuse): at the edge of the window the mouse cannot go on, so the camera does
-    if (on && this.cursor && !document.pointerLockElement) {
-      const push = (v: number, size: number) => (v < EDGE ? v / EDGE - 1 : v > size - EDGE ? 1 - (size - v) / EDGE : 0);
-      this.turn(push(this.cursor.x, innerWidth - 1) * EDGE_SPEED * dt, push(this.cursor.y, innerHeight - 1) * EDGE_SPEED * 0.5 * dt);
+    const locked = document.pointerLockElement === this.canvas;
+    if (!on || !locked) this.owed.x = this.owed.y = 0;
+    else if (this.owed.x || this.owed.y) {
+      const part = 1 - Math.exp(-dt / 0.025), x = this.owed.x * part, y = this.owed.y * part;
+      this.owed.x -= x; this.owed.y -= y;
+      this.turn(x, y);
     }
     const run = this.enabled && this.running;
     if (run !== this.lit) { this.lit = run; this.runButton.classList.toggle('on', run); } // the button shows every kind of running
     if (on === this.free) return;
     this.free = on; this.look.id = -1;
-    if (on) { if (!this.released) this.hold(); } else if (document.pointerLockElement) document.exitPointerLock();
-  }
-  private hold() {
-    if (this.fingers || !matchMedia('(any-pointer: fine)').matches || document.pointerLockElement) return;
-    this.asked = performance.now();
-    // Refused without a click, or on some devices: then the mouse still turns the camera, up to the edge of the screen.
-    try { void Promise.resolve(this.canvas.requestPointerLock()).catch(() => {}); } catch { /* same */ }
+    if (!on && locked) document.exitPointerLock();
+    this.syncHint();
   }
 
   /** One press on "run" and the player runs by itself, where the camera looks; the stick still steers. */

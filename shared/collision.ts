@@ -12,6 +12,7 @@ import { cementBridgeObstacles, cementDeckHeight } from './pirtola-bridge.ts';
 import { inRect, type Rect, tableObstacles } from './zones.ts';
 import { taskObstacles } from './tasks.ts';
 import { clearWalls, plantTrees, TRUNK, type Tree } from './trees.ts';
+import { plantTunnel } from './tunnel.ts';
 import { clearRoads, type RoadShape, shapeRoads } from './roads.ts';
 import solids from './solids.json';
 
@@ -81,7 +82,7 @@ export class CollisionWorld {
     // Found by tools/solids.mjs. After the trees, so that these keep their places.
     for (const o of solids as Obstacle[]) this.addObstacle(o);
     this.roads = shapeRoads(map, this);
-    this.trees = clearWalls(clearRoads(standing, this.roads, this), map, this.roads, this);
+    this.trees = plantTunnel(clearWalls(clearRoads(standing, this.roads, this), map, this.roads, this), this.roads, this);
     this.playing = false;
     for (const { at, kind, scale } of this.trees) this.index(this.trunks, [at], 1, { at, r: TRUNK[kind] * scale + PLAYER_RADIUS });
   }

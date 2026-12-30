@@ -344,7 +344,6 @@ export class Environment {
     this.skyUniforms.sunsetMix.value = isSunset || isSunrise ? 1 : 0;
     setTwilight(this.skyUniforms, isSunrise);
     this.skyUniforms.overcastMix.value = isRain ? 0.85 : isSnow ? 0.55 : 0;
-    updateCampusEnvMap(this.activeTime);
 
     // 2. Directional sun / moon & Hemisphere ambient lighting
     if (isNight) {
@@ -412,7 +411,8 @@ export class Environment {
     this.lastSun = performance.now();
     const clockHour = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600, time = this.activeTime;
     const real = this.timeMode === 'auto' || resolveTime('auto', now) === time;
-    moveSun(real ? clockHour : { sunrise: 6.9, day: 10, sunset: 16.9, night: 22 }[time], now, { sunrise: 11, day: 24, sunset: 11, night: 30 }[time], time === 'night');
+    moveSun(real ? clockHour : { sunrise: 6.9, day: 10, sunset: 16.9, night: 22 }[time], now, { sunrise: 11, day: 24, sunset: 11, night: 30 }[time], time === 'night', { sunrise: 1, day: 0, sunset: -1, night: 0 }[time]);
+    updateCampusEnvMap(this.activeTime);
     this.sunMoved = true;
   }
 

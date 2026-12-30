@@ -172,15 +172,26 @@ function finalizeDataTex(c: HTMLCanvasElement, aniso = 8): THREE.CanvasTexture {
 let envMapCache: THREE.CanvasTexture | undefined;
 let envCanvasCache: HTMLCanvasElement | undefined;
 
+/** The sun or the moon in the reflections, in the direction where it really stands. */
+function paintEnvSun(g: CanvasRenderingContext2D, from: number, to: number, stops: [number, string][]) {
+  const x = (Math.atan2(SUN.z, SUN.x) / (Math.PI * 2) + 0.5) * 512, y = 128 - (Math.asin(SUN.y) / Math.PI) * 256;
+  for (const at of [x - 512, x, x + 512]) { // the left edge goes on at the right one
+    const f = g.createRadialGradient(at, y, from, at, y, to);
+    for (const [k, color] of stops) f.addColorStop(k, color);
+    g.fillStyle = f;
+    g.fillRect(at - to, y - to, to * 2, to * 2);
+  }
+}
+
 function paintEnvCanvas(c: HTMLCanvasElement, mode: 'sunrise' | 'day' | 'sunset' | 'night') {
   const g = c.getContext('2d')!;
   const grad = g.createLinearGradient(0, 0, 0, 256);
   if (mode === 'night') {
-    grad.addColorStop(0.0, '#02050c');
-    grad.addColorStop(0.36, '#060c1a');
-    grad.addColorStop(0.49, '#0d1626');
-    grad.addColorStop(0.54, '#090e14');
-    grad.addColorStop(1.0, '#040608');
+    grad.addColorStop(0.0, '#1a2740');
+    grad.addColorStop(0.36, '#26364f');
+    grad.addColorStop(0.49, '#3a4c68');
+    grad.addColorStop(0.54, '#1f2833');
+    grad.addColorStop(1.0, '#12171d');
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 256);
     // Warm distant campus streetlamp bokeh dots along the night horizon for realistic metallic/glass glints
@@ -192,11 +203,7 @@ function paintEnvCanvas(c: HTMLCanvasElement, mode: 'sunrise' | 'day' | 'sunset'
       g.fillRect(x - 16, 112, 32, 32);
     }
     // Cool moon reflection
-    const moon = g.createRadialGradient(180, 68, 2, 180, 68, 28);
-    moon.addColorStop(0, '#dceaffcc');
-    moon.addColorStop(1, '#6a94d400');
-    g.fillStyle = moon;
-    g.fillRect(148, 36, 64, 64);
+    paintEnvSun(g, 2, 28, [[0, '#dceaffcc'], [1, '#6a94d400']]);
     return;
   }
   if (mode === 'sunrise') {
@@ -207,12 +214,7 @@ function paintEnvCanvas(c: HTMLCanvasElement, mode: 'sunrise' | 'day' | 'sunset'
     grad.addColorStop(1.0, '#1a1e22');
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 256);
-    const glow = g.createRadialGradient(305, 112, 5, 305, 112, 64);
-    glow.addColorStop(0, '#fff0d8');
-    glow.addColorStop(0.3, '#ffcf9ecc');
-    glow.addColorStop(1, '#ffcf9e00');
-    g.fillStyle = glow;
-    g.fillRect(235, 42, 140, 140);
+    paintEnvSun(g, 5, 64, [[0, '#fff0d8'], [0.3, '#ffcf9ecc'], [1, '#ffcf9e00']]);
     return;
   }
   if (mode === 'sunset') {
@@ -223,12 +225,7 @@ function paintEnvCanvas(c: HTMLCanvasElement, mode: 'sunrise' | 'day' | 'sunset'
     grad.addColorStop(1.0, '#1c1816');
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 256);
-    const sunGrad = g.createRadialGradient(305, 112, 5, 305, 112, 64);
-    sunGrad.addColorStop(0, '#fff2c8');
-    sunGrad.addColorStop(0.3, '#ff9844cc');
-    sunGrad.addColorStop(1, '#ff984400');
-    g.fillStyle = sunGrad;
-    g.fillRect(235, 42, 140, 140);
+    paintEnvSun(g, 5, 64, [[0, '#fff2c8'], [0.3, '#ff9844cc'], [1, '#ff984400']]);
     return;
   }
   grad.addColorStop(0.0, '#4c84c8');
@@ -256,19 +253,19 @@ function paintEnvCanvas(c: HTMLCanvasElement, mode: 'sunrise' | 'day' | 'sunset'
     g.fill();
     g.restore();
   }
-  const sunGrad = g.createRadialGradient(305, 84, 4, 305, 84, 52);
-  sunGrad.addColorStop(0, '#fffdf2');
-  sunGrad.addColorStop(0.22, '#ffefc8cc');
-  sunGrad.addColorStop(1, '#ffefc800');
-  g.fillStyle = sunGrad;
-  g.fillRect(240, 20, 130, 130);
+  paintEnvSun(g, 4, 52, [[0, '#fffdf2'], [0.22, '#ffefc8cc'], [1, '#ffefc800']]);
 }
 
-/** Repaints the shared reflection envMap for Day, Sunset, or Night (updates all PBR materials in <0.5ms!). */
+let envMode = '';
+const envSun = new THREE.Vector3();
+/** Repaints the shared reflections for the time of day, and again whenever the sun or moon has moved on by about four degrees. */
 export function updateCampusEnvMap(mode: 'sunrise' | 'day' | 'sunset' | 'night') {
-  campusEnvMap();
+  if (mode === envMode && envSun.dot(SUN) > 0.9975) return;
+  envMode = mode; envSun.copy(SUN);
+  const t = campusEnvMap();
   paintEnvCanvas(envCanvasCache!, mode);
-  envMapCache!.needsUpdate = true;
+  t.dispose(); // three.js keeps the reflections it once worked out from a picture until the picture is thrown away
+  t.needsUpdate = true;
 }
 
 /** Equirectangular campus sky + sun + tree-line reflection map for PBR materials. */

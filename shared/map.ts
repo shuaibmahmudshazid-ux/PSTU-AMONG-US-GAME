@@ -11,7 +11,7 @@ export interface Zone {
   surface?: 'paved' | 'tile' | 'sand' | 'crops';
 }
 /** painted = palm with a colourful trunk; avenue = tall street tree with a white and red trunk. */
-export type TreeKind = 'tree' | 'palm' | 'debdaru' | 'painted' | 'avenue' | 'banana';
+export type TreeKind = 'tree' | 'palm' | 'debdaru' | 'painted' | 'avenue' | 'banana' | 'tunnel';
 export interface TreeZone { kind: TreeKind; spacing: number; ring: Pt[] }
 export interface TreeRow { kind: TreeKind; spacing: number; line: Pt[] }
 /** Shop or tin-roofed house. a = direction its front faces (atan2(x, z)), h = wall height, tone = 0..7. */

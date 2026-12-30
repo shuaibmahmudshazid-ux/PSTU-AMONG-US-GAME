@@ -5,8 +5,8 @@ import { buildingHeight, type GameMap, type Pt, type TreeKind } from './map.ts';
 import { besideRoads, type RoadShape } from './roads.ts';
 
 /** late: added by hand after the others, and drawn after them, so that no other tree changes its look. */
-export interface Tree { at: Pt; kind: TreeKind; scale: number; late?: boolean }
-export const TRUNK: Record<TreeKind, number> = { tree: 0.24, avenue: 0.27, painted: 0.23, palm: 0.24, banana: 0.17, debdaru: 0.13 };
+export interface Tree { at: Pt; kind: TreeKind; scale: number; late?: boolean; turn?: number }
+export const TRUNK: Record<TreeKind, number> = { tree: 0.24, avenue: 0.27, painted: 0.23, palm: 0.24, banana: 0.17, debdaru: 0.13, tunnel: 0.3 };
 
 export function random(seed: number) {
   return () => {
@@ -72,12 +72,14 @@ export function plantTrees(map: GameMap, world: CollisionWorld): Tree[] {
     const x = t.at[0] - front[0], z = t.at[1] - front[1], ahead = x * out[0] + z * out[1], aside = x * out[1] - z * out[0];
     if (ahead > -4 && ahead < deep && aside > -left && aside < right) t.scale *= size;
   }
-  return trees;
+  // Keep the open concrete drain (Lal Komol pond -> behind Shaheed Minar) completely clear of tree trunks
+  const drainA: Pt = [-242.3, 29.2], drainB: Pt = [-220.1, -104.5];
+  return trees.filter(({ at: [x, z] }) => distToSegment(x, z, drainA, drainB) > 2.2);
 }
 
 /** How far the leaves reach from the trunk, and how high the lowest hang, at scale 1 (the shapes are in client/src/trees.ts). */
 const CROWN: Record<TreeKind, { reach: number; low: number }> = {
-  tree: { reach: 4.5, low: 1.7 }, avenue: { reach: 4.8, low: 4.5 }, painted: { reach: 3.3, low: 5.5 }, palm: { reach: 3.3, low: 5.5 }, banana: { reach: 2.3, low: 1 }, debdaru: { reach: 1.85, low: 0.6 },
+  tree: { reach: 4.5, low: 1.7 }, avenue: { reach: 4.8, low: 4.5 }, painted: { reach: 3.3, low: 5.5 }, palm: { reach: 3.3, low: 5.5 }, banana: { reach: 2.3, low: 1 }, debdaru: { reach: 1.85, low: 0.6 }, tunnel: { reach: 9, low: 6.5 },
 };
 const TOUCH = 0.45; // tips of leaves may go this far into a wall
 const BLOCK = 90;   // squares of client/src/trees.ts: a tree that changed its square would change the looks of others

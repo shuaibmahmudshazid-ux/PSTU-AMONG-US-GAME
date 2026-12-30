@@ -30,6 +30,7 @@ import { Wardrobe } from './wardrobe.ts';
 import { WaterReflection } from './water-reflection.ts';
 import { PostFx } from './postfx.ts';
 import { separateGlow } from './pbr.ts';
+import { inTunnel } from '../../shared/tunnel.ts';
 import { joinNear, splitWide, Tiny } from './split.ts';
 import { Environment, type TimeMode, type WeatherMode } from './environment.ts';
 
@@ -58,10 +59,13 @@ async function boot() {
   const waterMesh = scene.getObjectByName('campus-water') as THREE.Mesh | undefined;
   const waterRefl = waterMesh ? new WaterReflection(waterMesh, touch) : null;
   if (waterMesh && waterRefl) {
-    const u = (waterMesh.material as THREE.ShaderMaterial).uniforms;
-    u.tReflect.value = waterRefl.target.texture;
-    u.tReflectMatrix.value = waterRefl.textureMatrix;
-    u.hasReflect = waterRefl.hasReflection;
+    for (const m of [waterMesh, scene.getObjectByName('drain-water') as THREE.Mesh | undefined]) {
+      if (!m) continue;
+      const u = (m.material as THREE.ShaderMaterial).uniforms;
+      u.tReflect.value = waterRefl.target.texture;
+      u.tReflectMatrix.value = waterRefl.textureMatrix;
+      u.hasReflect = waterRefl.hasReflection;
+    }
   }
   const postFx = new PostFx(renderer, scene, camera, touch);
   const env = new Environment(scene, renderer, sky, touch, (m) => postFx.setMode(m));
@@ -83,10 +87,40 @@ const gate = map.points.find((p) => p.name === 'Main Gate')?.at ?? [0, 0];
 const [sx, sz] = world.nearestFree(gate[0], gate[1] + 9);
 const player = { x: sx, y: 0, z: sz, speed: 0, heading: Math.PI };
 
-const input = new Input(canvas, $('stick'), $('run'), $('jump'));
+const input = new Input(canvas, $('stick'), $('run'), $('jump'), $('lock-hint'));
 const view = new MapView(map, $<HTMLCanvasElement>('minimap'), $<HTMLCanvasElement>('bigcanvas'), $('bigmap'));
 const labels = new Labels($('labels'), ZONES.map((z) => ({ name: ['ইমার্জেন্সি বাটন', 'Emergency button'] as [string, string], at: z.table, y: 1.9 })));
-input.onMap = () => view.toggle();
+input.onMap = () => { if (!paused) view.toggle(); };
+let paused = false, pauseToOptions = false;
+const setPaused = (on: boolean) => {
+  paused = on;
+  if (!on) pauseToOptions = false;
+  $('pause-panel').hidden = !on;
+  if (on) {
+    $('pause-leave').textContent = net.room ? tr('রুম ছাড়ো', 'Leave room') : tr('হোমপেজ', 'Homepage');
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  }
+};
+input.onUnlock = () => {
+  const uiOpen = view.open || tasks.busy || !$('options-panel').hidden || !$('sound-panel').hidden || !$('voice-panel').hidden;
+  if (!paused && !uiOpen && lobby.walking && (net.exploring || net.state?.phase === 'playing')) setPaused(true);
+};
+$('pause-resume').addEventListener('click', () => { setPaused(false); input.enabled = true; input.mouseLook(true, 0); input.lock(); });
+$('pause-options').addEventListener('click', () => {
+  pauseToOptions = true;
+  $('pause-panel').hidden = true; // stay paused while Settings is open
+  if (net.room && !net.inTour) $('voice-more').click();
+  else $('options-solo').click();
+});
+$('pause-leave').addEventListener('click', () => { setPaused(false); $('leave').click(); });
+addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' || e.repeat) return;
+  const uiOpen = view.open || tasks.busy || !$('options-panel').hidden || !$('sound-panel').hidden || !$('voice-panel').hidden;
+  if (uiOpen) return; // let the open panel's own Esc handler close it first
+  if (paused) { setPaused(false); return; }
+  if (!lobby.walking || !(net.exploring || net.state?.phase === 'playing')) return;
+  setPaused(true);
+}, true); // capture before SoundUi/MapView so we can see whether a modal was already open
 view.onTeleport = (x, z) => {
   if (!net.room) net.put(world.nearestFree(x, z));
   else if (net.inTour) net.send('teleport', [x, z]);
@@ -200,6 +234,7 @@ function updateCamera(dt: number) {
   const clear = world.clearFraction(eye, [eye[0] + dir[0] * reachOut, eye[1] + dir[1] * reachOut, eye[2] + dir[2] * reachOut]);
   const target = clear < 1 ? Math.max(0.5, clear * reachOut - 0.4) : reachOut;
   boom = target < boom ? target : THREE.MathUtils.damp(boom, target, 6, dt); // in at once, out slowly
+  if (inTunnel(player.x, player.z) && dir[1] > 0) boom = Math.min(boom, (6.8 - player.y) / dir[1]); // stays under the leaves
   camera.position.set(eye[0] + dir[0] * boom, Math.max(0.35, eye[1] + dir[1] * boom), eye[2] + dir[2] * boom);
   camera.lookAt(camera.position.x - dir[0], camera.position.y - dir[1], camera.position.z - dir[2]);
   // A little wider while running: it feels faster
@@ -242,9 +277,17 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.min(real, 0.1);
   last = now;
 
-  input.enabled = lobby.walking && !view.open && !tasks.busy;
+  const uiOpen = !$('options-panel').hidden || !$('sound-panel').hidden || !$('voice-panel').hidden;
+  if (pauseToOptions && !uiOpen) { pauseToOptions = false; if (paused) $('pause-panel').hidden = false; } // return to pause menu after closing Settings
+  if (paused && (!lobby.walking || !(net.exploring || net.state?.phase === 'playing'))) setPaused(false);
+  input.enabled = lobby.walking && !view.open && !tasks.busy && !paused && !uiOpen;
   if (document.body.classList.contains('busy') === input.enabled) document.body.classList.toggle('busy', !input.enabled); // hides the stick
   input.mouseLook(input.enabled && (net.exploring || net.state?.phase === 'playing'), dt);
+  if ((paused || uiOpen) && !net.room) {
+    // Keep solo world/movement frozen while still redrawing if Settings changed time/weather
+    if (env.sunMoved) { updateShadow(player.x, player.z); postFx.render(); }
+    return;
+  }
   const [dx, dz] = input.direction(), [x, y, z] = net.move(dt, input);
   const actual = dt ? Math.hypot(x - player.x, z - player.z) / dt : 0;
   player.speed = THREE.MathUtils.damp(player.speed, actual, 15, dt);

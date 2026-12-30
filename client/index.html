@@ -33,6 +33,7 @@
   <div id="place" role="status"></div>
   <canvas id="minimap" title="বড় ম্যাপ (M)" data-en-title="Large map (M)"></canvas>
   <div id="help" class="desktop"><span data-en="WASD: walk · Shift / T: run · Space: jump · Mouse: camera (Esc: cursor) · M: map">WASD: হাঁটা · Shift / T: দৌড় · Space: লাফ · Mouse: ক্যামেরা (Esc: কার্সর) · M: ম্যাপ</span><span id="help-game" data-en=" · E: task · R: report · F: meeting · V: mic"> · E: টাস্ক · R: রিপোর্ট · F: মিটিং · V: মাইক</span></div>
+  <div id="lock-hint" class="desktop" hidden data-en="Click screen to control camera · Esc: unlock cursor">ক্যামেরা ঘোরাতে স্ক্রিনে ক্লিক করো · Esc: কার্সর মুক্ত করো</div>
   <div id="tasks" hidden><b id="tasks-title"></b><div id="tasks-meter"><i id="tasks-bar"></i></div><small id="tasks-note" hidden data-en="Fake tasks. Go there and pretend to do them.">নকল টাস্ক। এগুলোর কাছে গিয়ে করার ভান করো।</small><ul id="tasks-list"></ul></div>
   <div id="stick"><i></i></div>
   <button id="run" type="button"><span data-en="Run">দৌড়</span><small class="desktop">T</small></button>
@@ -210,6 +211,12 @@
         <button type="submit" data-en="Send">পাঠাও</button>
       </form>
     </div>
+  </section>
+  <section id="pause-panel" class="panel" hidden role="dialog" aria-labelledby="pause-title">
+    <h2 id="pause-title" data-en="Paused">বিরতি</h2>
+    <button id="pause-resume" type="button" data-en="Resume">চালিয়ে যাও</button>
+    <button id="pause-options" type="button" class="quiet" data-en="Settings">সেটিংস</button>
+    <button id="pause-leave" type="button" class="quiet" data-en="Leave">হোমপেজ</button>
   </section>
   <button id="leave" type="button" class="quiet" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg><span id="leave-text"></span></button>
   <footer><span id="stats"></span></footer>

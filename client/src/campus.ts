@@ -5,6 +5,9 @@ import {
 } from '../../shared/campus-props.ts';
 import { Painter } from './paint.ts';
 import { campusEnvMap, getGatePbrKit } from './pbr.ts';
+import { clock, daylight, SKY, SUN } from './sky.ts';
+import { afterGround } from './ground.ts';
+import { WATER_Y } from './water-reflection.ts';
 import { canvasTexture, pstuLogoTexture } from './textures.ts';
 import { BushBatch } from './trees.ts';
 import { besideRoads, type RoadShape } from '../../shared/roads.ts';
@@ -60,6 +63,33 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
 
   for (const { at, a, style } of BENCHES) {
     p.at(at[0], at[1], a);
+    if (style === 'pstu') { // PSTU concrete park bench: raw grey plinth, green seat & backrest frame with maroon & ochre center stripe
+      const SX = 2.0, SY = 1.45, SZ = 1.75;
+      const green = 0x126939, seatTop = 0x167842, maroon = 0x7d1f22, ochre = 0xc99a32, base = 0x828780;
+      const b = (x: [number, number], y: [number, number], z: [number, number], col: number) =>
+        p.box([x[0] * SX, x[1] * SX], [y[0] * SY, y[1] * SY], [z[0] * SZ, z[1] * SZ], col);
+      b([-0.86, 0.86], [0, 0.36], [-0.22, 0.22], base); // solid concrete plinth
+      b([-0.98, 0.98], [0.36, 0.46], [-0.31, 0.30], green); // green concrete seat slab
+      b([-0.93, 0.93], [0.46, 0.475], [-0.20, 0.26], seatTop); // green top seating surface
+      // Left & right thick vertical concrete end-posts
+      for (const [x0, x1] of [[-0.98, -0.82], [0.82, 0.98]]) b([x0, x1], [0.46, 1.02], [-0.31, -0.21], green);
+      // Center vertical concrete post (ochre center + flanking maroon bands)
+      b([-0.07, 0.07], [0.46, 1.025], [-0.315, -0.205], ochre);
+      for (const [x0, x1] of [[-0.21, -0.07], [0.07, 0.21]]) b([x0, x1], [0.46, 1.02], [-0.312, -0.208], maroon);
+      // Top & middle horizontal concrete backrest rails (leaving two open slots on each side)
+      for (const [y0, y1] of [[0.60, 0.76], [0.89, 1.02]]) {
+        b([-0.82, -0.21], [y0, y1], [-0.31, -0.21], green);
+        b([0.21, 0.82], [y0, y1], [-0.31, -0.21], green);
+      }
+      continue;
+    }
+    if (style === 'pstu-flat') { // Backless concrete sitting bench along the Paris Road / Lal Komol pond bank
+      const green = 0x126939, seatTop = 0x167842, base = 0x828780;
+      p.box([-1.60, 1.60], [0, 0.52], [-0.32, 0.32], base); // solid concrete plinth
+      p.box([-1.80, 1.80], [0.52, 0.67], [-0.43, 0.43], green); // green concrete seat slab
+      p.box([-1.72, 1.72], [0.67, 0.69], [-0.37, 0.37], seatTop); // green top seating surface
+      continue;
+    }
     if (style === 'red') { p.box([-0.9, 0.9], [0.38, 0.48], [-0.25, 0.25], 0xb0432f); for (const x of [-0.65, 0.65]) p.box([x - 0.1, x + 0.1], [0, 0.38], [-0.2, 0.2], 0xd9d4c8); continue; }
     const seat = style === 'green' ? 0x1f8a4c : 0x55595c, back = style === 'green' ? 0xc8382b : 0x55595c;
     for (const z of [-0.18, 0, 0.18]) p.box([-0.9, 0.9], [0.42, 0.47], [z - 0.07, z + 0.07], seat);
@@ -489,6 +519,154 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
     if (q) for (const [dz, y] of [[-0.8, 7.95], [0, 8.3], [0.8, 7.95]]) for (let k = 0; k < 6; k++) for (const t of [k / 6, (k + 1) / 6])
       wires.push(x + (q[0] - x) * t, y - 2.2 * t * (1 - t), z + dz + (q[1] - z) * t);
   });
+  { // Deep sunken concrete drain from behind Shaheed Minar straight into Lal Komol pond at the EXACT pond water level (WATER_Y = -1.15)
+    const ox = -240.52, oz = 18.36, a = Math.atan2(0.1637, -0.9865); // local +z runs South -> North
+    const zMouth = -9.6, zPondTip = -15.5, zEnd = 124.5, drainLen = zEnd - zMouth, drainMidZ = (zEnd + zMouth) / 2;
+    const bedY = WATER_Y - 0.35; // -1.50m (35cm below water surface)
+    p.at(ox, oz, a);
+    // Above-ground weathered dark-grey concrete curb rims (y = 0..0.14)
+    for (const s of [-1, 1]) p.box([s * 0.56, s * 0.76], [0, 0.14], [zMouth, zEnd], 0x4b4f4c);
+    // Two precast grey cement culvert slabs covering the drain across Paris Road (south half + north half with expansion seam)
+    for (const [s0, s1] of [[-6.65, -4.58], [-4.48, -2.40]]) {
+      p.box([-0.84, 0.84], [0.06, 0.15], [s0, s1], 0x9b9e99); // main cement slab
+      p.box([-0.80, 0.80], [0.15, 0.165], [s0 + 0.04, s1 - 0.04], 0xb2b5af); // worn concrete top cap
+    }
+
+    // Sunken interior concrete walls & bed below y = 0 (strictly inward-facing FrontSide + afterGround so nothing bleeds through the grass!)
+    const wallH = -bedY, innerMat = new THREE.MeshStandardMaterial({ color: 0x383d39, roughness: 0.92, metalness: 0.02, side: THREE.FrontSide });
+    const bedMat = new THREE.MeshStandardMaterial({ color: 0x1b231d, roughness: 0.95, metalness: 0.0, side: THREE.FrontSide });
+    const sunken = new THREE.Group();
+    sunken.position.set(ox + Math.sin(a) * drainMidZ, 0, oz + Math.cos(a) * drainMidZ);
+    sunken.rotation.y = a;
+    // Left inner wall (x = -0.56, faces +X inward) & Right inner wall (x = +0.56, faces -X inward)
+    const wallGeo = new THREE.PlaneGeometry(drainLen, wallH);
+    const leftWall = afterGround(new THREE.Mesh(wallGeo, innerMat));
+    leftWall.position.set(-0.56, bedY / 2, 0); leftWall.rotation.y = Math.PI / 2;
+    const rightWall = afterGround(new THREE.Mesh(wallGeo, innerMat));
+    rightWall.position.set(0.56, bedY / 2, 0); rightWall.rotation.y = -Math.PI / 2;
+    // Submerged drain bed (y = bedY, faces +Y upward)
+    const bedMesh = afterGround(new THREE.Mesh(new THREE.PlaneGeometry(1.12, drainLen).rotateX(-Math.PI / 2), bedMat));
+    bedMesh.position.y = bedY;
+    sunken.add(leftWall, rightWall, bedMesh);
+    group.add(sunken);
+
+    // Flat GPU-animated flowing drain water at the EXACT Lal Komol pond water level (WATER_Y = -1.15) with identical pond shader & planar reflection!
+    const wLen = zEnd - zPondTip, wCenterZ = (zEnd + zPondTip) / 2;
+    const waterMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      fog: true,
+      side: THREE.DoubleSide,
+      uniforms: {
+        ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+        time: clock,
+        daylight,
+        sun: { value: SUN },
+        uLen: { value: wLen },
+        shallow: { value: new THREE.Color(0x4c5230) },
+        deep: { value: new THREE.Color(0x1c2f22) },
+        low: { value: new THREE.Color(SKY) },
+        high: { value: new THREE.Color(0x5294c8) },
+        tReflect: { value: null as THREE.Texture | null },
+        tReflectMatrix: { value: new THREE.Matrix4() },
+        hasReflect: { value: 0 },
+      },
+      vertexShader: `
+        #include <fog_pars_vertex>
+        uniform mat4 tReflectMatrix;
+        varying vec2 vUv;
+        varying vec3 vW;
+        varying vec4 vReflUv;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vW = wp.xyz;
+          vReflUv = tReflectMatrix * wp;
+          vec4 mvPosition = viewMatrix * wp;
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }
+      `,
+      fragmentShader: `
+        #include <fog_pars_fragment>
+        uniform float time, hasReflect, daylight, uLen;
+        uniform sampler2D tReflect;
+        uniform vec3 sun, shallow, deep, low, high;
+        varying vec2 vUv;
+        varying vec3 vW;
+        varying vec4 vReflUv;
+
+        float hash(vec2 c) { c = fract(c * vec2(123.34, 456.21)); c += dot(c, c + 45.32); return fract(c.x * c.y); }
+        vec3 hills(vec2 c) {
+          vec2 i = floor(c), f = fract(c), u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+          float a = hash(i), b = hash(i + vec2(1, 0)), d = hash(i + vec2(0, 1)), e = hash(i + vec2(1, 1)), k = a - b - d + e;
+          return vec3(a + (b - a) * u.x + (d - a) * u.y + k * u.x * u.y, du * (vec2(b - a, d - a) + k * u.yx));
+        }
+
+        void main() {
+          // vUv.y = 0 at Shaheed Minar (North), 1.0 inside Lal Komol pond (South); subtracting time flows South into Lal Komol!
+          float u = vUv.x;
+          float v = vUv.y * uLen;
+          float fromTip = uLen - v; // 0..5.9 is inside Lal Komol pond, >5.9 is inside the sunken drain channel
+          float wallDist = min(u, 1.0 - u);
+          float inPond = smoothstep(6.2, 5.2, fromTip);
+
+          // Smooth flowing current toward the pond, gently slowing as it merges with Lal Komol
+          float speed = (0.75 + 0.45 * smoothstep(0.0, 0.35, wallDist)) * mix(1.0, 0.45, inPond);
+          float flow = v - time * speed;
+
+          // Subtle flowing water ripples matching pond ripple scale
+          vec2 s = hills(vec2(u * 4.0, flow * 1.1)).yz * 0.65 + hills(vec2(u * 8.5, flow * 2.2 - time * 0.3)).yz * 0.35;
+          vec3 n = normalize(vec3(-s.x * 0.022, 1.0, -s.y * 0.022));
+          vec3 view = normalize(cameraPosition - vW), r = reflect(-view, n);
+          float fresnel = 0.17 + 0.78 * pow(1.0 - max(dot(view, n), 0.0), 3.2);
+
+          // 100% identical reflection + planar mirror lookup as ground.ts createWater()
+          float ang = atan(r.x, r.z), trees = 0.14 + 0.038 * sin(ang * 23.0) + 0.025 * sin(ang * 57.0 + 1.0);
+          vec3 up = mix(vec3(0.06, 0.14, 0.06), mix(low, high, smoothstep(0.0, 0.6, max(r.y, 0.0))), smoothstep(trees - 0.03, trees + 0.05, r.y));
+          if (hasReflect > 0.5 && vReflUv.w > 0.01) {
+            vec2 ruv = vReflUv.xy / vReflUv.w + n.xz * 0.48;
+            vec2 clamped = clamp(ruv, 0.002, 0.998);
+            vec3 planar = texture2D(tReflect, clamped).rgb;
+            float edge = smoothstep(0.0, 0.06, ruv.x) * smoothstep(1.0, 0.94, ruv.x) * smoothstep(0.0, 0.06, ruv.y) * smoothstep(1.0, 0.94, ruv.y);
+            up = mix(up, planar, mix(0.86, 1.0, 1.0 - edge));
+          }
+
+          // 100% identical Lal Komol pond water color formula as ground.ts createWater()
+          vec2 wp = vW.xz;
+          float d = mix(0.80, 0.95, inPond);
+          float algae = hills(wp * 0.13).x * 0.65 + hills(wp * 0.41 + 19.0).x * 0.35;
+          vec3 base = mix(shallow, deep, d) * (0.82 + 0.36 * algae) * (0.25 + 0.75 * daylight);
+          float refl = clamp(fresnel * mix(0.6, 0.95, d), 0.0, 0.90);
+          vec3 c = mix(base, up, refl);
+          c += vec3(1.15, 1.05, 0.84) * (pow(max(dot(r, sun), 0.0), 260.0) * 1.2 + pow(max(dot(r, sun), 0.0), 42.0) * 0.14) * (0.55 + 0.45 * d) * daylight;
+
+          // Seamless fade into Lal Komol pond at exact WATER_Y (zero border, zero double-layer seam!)
+          float endFade = smoothstep(0.0, 4.8, fromTip);
+          float sideFade = mix(1.0, smoothstep(0.0, 0.45, wallDist), inPond);
+          float alpha = endFade * sideFade * mix(0.95, 0.75, inPond);
+
+          gl_FragColor = vec4(c, alpha);
+          #include <colorspace_fragment>
+          #include <fog_fragment>
+        }
+      `,
+    });
+    const wGeo = new THREE.PlaneGeometry(1.12, wLen, 1, 64).rotateX(-Math.PI / 2);
+    const wPos = wGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < wPos.count; i++) {
+      const lx = wPos.getX(i), lz = wPos.getZ(i) + wCenterZ;
+      const flare = 1.0 + THREE.MathUtils.clamp((zMouth - lz) / (zMouth - zPondTip), 0, 1) * 1.6;
+      wPos.setX(i, lx * flare);
+    }
+    wPos.needsUpdate = true;
+    const water = new THREE.Mesh(wGeo, waterMat);
+    water.name = 'drain-water';
+    water.position.set(ox + Math.sin(a) * wCenterZ, WATER_Y + 0.008, oz + Math.cos(a) * wCenterZ);
+    water.rotation.y = a;
+    water.renderOrder = 2;
+    group.add(water);
+  }
   { // Volleyball net, and stumps on the cricket pitch
     p.at(538, -52);
     for (const z of [-4.6, 4.6]) p.box([-0.05, 0.05], [0, 2.5], [z - 0.05, z + 0.05], 0x3a5f8a);

@@ -14,9 +14,22 @@ export const CAMPUS_FENCES: CampusFence[] = [
   { style: 'mesh', height: 2.2, line: [[113, 17.6], [146, 12]] },
 ];
 
-/** Benches around the playground, in the hall garden and on the Keramat Ali Hall drive. */
-export const BENCHES: (Placed & { style: 'green' | 'red' | 'steel' })[] = [
+/** Benches around the playground, along Paris Road, in the hall garden and on the Keramat Ali Hall drive. */
+export const BENCHES: (Placed & { style: 'green' | 'red' | 'steel' | 'pstu' | 'pstu-flat' })[] = [
   ...Array.from({ length: 6 }, (_, i) => ({ style: 'green' as const, at: [-316 + i * 14, -110.8 + i * 2.2] as Pt, a: -0.16 })),
+  // 4 concrete PSTU benches along the south edge of Central Playground (north of Paris Road trees, facing into the field)
+  { style: 'pstu', at: [-327.0, 2.6], a: 2.98 },
+  { style: 'pstu', at: [-310.0, 5.4], a: 2.98 },
+  { style: 'pstu', at: [-291.0, 8.5], a: 2.98 },
+  { style: 'pstu', at: [-273.0, 11.5], a: 2.98 },
+  // 1 concrete PSTU bench on the east edge of Central Playground (west of Central Mosque, facing west into the field)
+  { style: 'pstu', at: [-243.0, 3.2], a: -1.735 },
+  // 4 backless concrete sitting benches along the south side of Paris Road (between brick road and Lal Komol pond, centered between palms)
+  ...[19, 43, 67, 91].map((s) => ({
+    style: 'pstu-flat' as const,
+    at: [-354.25 + 0.9912 * s - 0.1324 * 2.55, 7.69 + 0.1324 * s + 0.9912 * 2.55] as Pt,
+    a: 3.01,
+  })),
   { style: 'steel', at: [-262, -168], a: -1.2 }, { style: 'steel', at: [-263, -172], a: -1.2 },
   ...[-26, -38, -50].flatMap((z) => [{ style: 'red' as const, at: [505.8, z] as Pt, a: 1.57 }, { style: 'red' as const, at: [516.2, z] as Pt, a: -1.57 }]),
 ];
@@ -49,7 +62,11 @@ export const campusWalls = (fences = CAMPUS_FENCES): Obstacle[] => fences.flatMa
 export function campusObstacles(): Obstacle[] {
   const post = (at: Pt, height = 0) => ({ ring: footprint({ at, a: 0 }, 0.26, 0.26), height });
   return [
-    ...BENCHES.map((b) => ({ ring: footprint(b, 1.8, 0.6), height: 0, top: 0.47 })),
+    ...BENCHES.map((b) => b.style === 'pstu'
+      ? { ring: footprint(b, 3.92, 1.07), height: 0, top: 0.69 }
+      : b.style === 'pstu-flat'
+        ? { ring: footprint(b, 3.6, 0.85), height: 0, top: 0.69 }
+        : { ring: footprint(b, 1.8, 0.6), height: 0, top: 0.47 }),
     ...BUSES.map((b) => ({ ring: footprint(b, 2.5, 9.4), height: 3 })),
     ...EASYBIKES.map((b) => ({ ring: footprint(b, 1.3, 2.7), height: 0 })),
     ...[...LAMPS, ...FLOODLIGHTS, ...NORTH_POLES].map((p) => post(p)),

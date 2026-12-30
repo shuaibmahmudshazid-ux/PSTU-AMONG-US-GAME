@@ -1,0 +1,9 @@
+{
+  "name": "pstu-imposter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node tools/dev.mjs",
+    "build": "npm --prefix client run build && npm --prefix server run check"
+  }
+}

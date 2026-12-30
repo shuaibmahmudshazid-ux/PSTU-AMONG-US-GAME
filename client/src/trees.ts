@@ -111,7 +111,7 @@ function branch(x0: number, y0: number, z0: number, x1: number, y1: number, z1: 
  * Builds an ultra-lightweight realistic leafy crown from intersecting alpha-tested leaf-card quads
  * around cluster centers `[x, y, z, radius]`, with spherical normals + core-to-tip ambient occlusion.
  */
-function leafCrown(clusters: [number, number, number, number][], cardsPerCluster: number) {
+function leafCrown(clusters: [number, number, number, number][], cardsPerCluster: number, flat = false) {
   const center = new THREE.Vector3(
     clusters.reduce((s, b) => s + b[0], 0) / clusters.length,
     clusters.reduce((s, b) => s + b[1], 0) / clusters.length - 0.5,
@@ -138,7 +138,8 @@ function leafCrown(clusters: [number, number, number, number][], cardsPerCluster
       const pz = cz + Math.sin(theta) * Math.cos(phi) * dist;
       const size = rad * (0.95 + rnd() * 0.55);
 
-      e.set((rnd() - 0.5) * 1.35, rnd() * Math.PI * 2, (rnd() - 0.5) * 1.15);
+      if (flat) e.set(-Math.PI / 2 + (rnd() - 0.5) * 0.8, (rnd() - 0.5) * 0.8, rnd() * Math.PI * 2); // lies like a roof
+      else e.set((rnd() - 0.5) * 1.35, rnd() * Math.PI * 2, (rnd() - 0.5) * 1.15);
       q.setFromEuler(e);
 
       const corners: [number, number, number, number][] = [
@@ -199,6 +200,27 @@ const avenueGeometry = (near: boolean) => mergeGeometries([
   near
     ? leafCrown([[0, 8.5, 0, 1.65], [1.75, 7.4, 0.35, 1.35], [-1.55, 7.6, -0.8, 1.35], [0.15, 7.2, 1.75, 1.3]], 6)
     : leafCrown([[0, 7.9, 0, 2.45]], 5),
+])!;
+
+/** Boughs of one tunnel tree. +x reaches over the road, and past its middle into the tree across. */
+const VAULT: [number, number, number, number][] = [
+  [-1.1, 8.3, 0, 1.6], [1, 9.6, -1.7, 1.6], [1.2, 9.9, 1.7, 1.6], [3.2, 10.9, 0, 1.7], [4.8, 11.5, -1.8, 1.6], [5, 11.7, 1.7, 1.6], [6.6, 12, 0, 1.6], [1.2, 11.5, 0, 1.7],
+];
+/** Very tall tree of Granade Road: it leans its boughs over the road until the sky is gone. */
+const tunnelGeometry = (near: boolean) => mergeGeometries([
+  trunk(0.34, 0.31, 0, 1.05, near ? 7 : 4, LIME),
+  trunk(0.31, 0.3, 1.05, 1.22, near ? 7 : 4, RED),
+  trunk(0.29, 0.19, 1.22, 8.4, near ? 7 : 4),
+  ...(near ? [
+    branch(0, 6.6, 0, -1.2, 8.4, 0, 0.11, 0.05),
+    branch(0, 7.2, 0, 3.2, 10.9, 0, 0.17, 0.08),
+    branch(3.2, 10.9, 0, 6.6, 11.9, 0, 0.08, 0.03),
+    branch(0, 7.8, 0, 1.2, 9.8, 1.9, 0.12, 0.05),
+    branch(0, 7.8, 0, 1, 9.5, -1.9, 0.12, 0.05),
+    branch(0, 8.4, 0, 1.2, 11.6, 0, 0.13, 0.05),
+  ] : []),
+  leafCrown(VAULT, near ? 5 : 2, true),
+  leafCrown(VAULT, near ? 2 : 1),
 ])!;
 
 /** Weeping mast tree (Debdaru), planted in rows — slender layered leafy spire. */
@@ -388,6 +410,7 @@ export class Trees {
       banana: { near: bananaGeometry(true), far: bananaGeometry(false), leafCard: false },
       palm: { near: palmGeometry(true), far: palmGeometry(false), leafCard: false },
       debdaru: { near: debdaruGeometry(true), far: debdaruGeometry(false), leafCard: true },
+      tunnel: { near: tunnelGeometry(true), far: tunnelGeometry(false), leafCard: true },
     };
     const frondMat = plantMaterial();
     const cardMat = leafCardMaterial();
@@ -407,9 +430,9 @@ export class Trees {
       const shape = shapes[list[0].kind];
       const material = shape.leafCard ? cardMat : frondMat;
       const near = new THREE.InstancedMesh(shape.near, material, list.length);
-      list.forEach(({ at, scale: s }, i) => {
+      list.forEach(({ at, scale: s, turn }, i) => {
         o.position.set(at[0], 0, at[1]);
-        o.rotation.y = rnd() * 6.28;
+        o.rotation.y = turn ?? rnd() * 6.28;
         o.scale.set(s * (0.92 + rnd() * 0.18), s * (0.9 + rnd() * 0.26), s * (0.92 + rnd() * 0.18));
         o.updateMatrix();
         near.setMatrixAt(i, o.matrix);

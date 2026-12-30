@@ -6,7 +6,7 @@ import type { GameMap, Pt } from '../../shared/map.ts';
 import { canvasTexture } from './textures.ts';
 import { campusEnvMap, enhanceAtmosphere } from './pbr.ts';
 import { type RoadShape, type RoadType, roadTypeOf } from '../../shared/roads.ts';
-import { clock, SKY, SUN } from './sky.ts';
+import { clock, daylight, SKY, SUN } from './sky.ts';
 import { WATER_Y } from './water-reflection.ts';
 
 const area = (ring: Pt[]) => ring.reduce((s, [x, z], i) => {
@@ -377,33 +377,20 @@ function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; banks: TH
   bGeo.setIndex(bIdx);
   bGeo.computeVertexNormals();
   const basinMat = new THREE.MeshStandardMaterial({ map: bankTex, vertexColors: true, roughness: 0.9, metalness: 0.02, side: THREE.DoubleSide });
-  // Project animated underwater solar caustics onto the submerged 3D pond bank & bed!
   basinMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = clock;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vBasinW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBasinW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec3 vBasinW;\nfloat wet;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBasinW;\nfloat wet;')
       // Mud just above the water is wet: darker and shinier, with an uneven upper edge.
       .replace('#include <color_fragment>', `#include <color_fragment>
         float soak = 0.2 + 0.05 * sin(vBasinW.x * 1.9 + sin(vBasinW.z * 2.3)) + 0.04 * sin(vBasinW.z * 3.7 + vBasinW.x * 2.9) + 0.025 * sin((vBasinW.x - vBasinW.z) * 9.0);
         wet = 1.0 - smoothstep(soak * 0.55, soak * 1.35, vBasinW.y - (${WATER_Y.toFixed(2)}));
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.34, 0.33, 0.36), wet);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, wet);')
-      .replace('#include <dithering_fragment>', `
-        if (vBasinW.y < ${WATER_Y.toFixed(2)}) {
-          float sub = clamp((${WATER_Y.toFixed(2)} - vBasinW.y) * 0.9, 0.0, 1.0);
-          vec2 cp = vBasinW.xz * 1.45;
-          float c1 = abs(sin(cp.x + uTime * 1.15 + sin(cp.y * 1.3 - uTime * 0.9)));
-          float c2 = abs(sin(cp.y * 1.2 - uTime * 1.05 + cos(cp.x * 1.4 + uTime * 0.8)));
-          float caustic = pow(1.0 - min(c1, c2), 4.0);
-          gl_FragColor.rgb += vec3(0.22, 0.28, 0.18) * caustic * (1.0 - sub * 0.55) * smoothstep(95.0, 15.0, length(cameraPosition - vBasinW));
-        }
-        #include <dithering_fragment>
-      `);
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, wet);');
   };
-  basinMat.customProgramCacheKey = () => 'basinCaustics';
+  basinMat.customProgramCacheKey = () => 'basinWet';
   const basin = new THREE.Mesh(bGeo, basinMat);
   basin.renderOrder = -16;
   basin.receiveShadow = true;
@@ -428,9 +415,9 @@ function createWater(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
     uniforms: {
-      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), time: clock, sun: { value: SUN },
-      shallow: { value: new THREE.Color(0x3a583c) },
-      deep: { value: new THREE.Color(0x133831) },
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), time: clock, daylight, sun: { value: SUN },
+      shallow: { value: new THREE.Color(0x4c5230) },
+      deep: { value: new THREE.Color(0x1c2f22) },
       low: { value: new THREE.Color(SKY) },
       high: { value: new THREE.Color(0x5294c8) },
       tReflect: { value: null as THREE.Texture | null },
@@ -447,18 +434,30 @@ function createWater(): THREE.ShaderMaterial {
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform float time, hasReflect; uniform sampler2D tReflect; uniform vec3 sun, shallow, deep, low, high; varying vec3 vW; varying float vDepth; varying vec4 vReflUv;
+    fragmentShader: `uniform float time, hasReflect, daylight; uniform sampler2D tReflect; uniform vec3 sun, shallow, deep, low, high; varying vec3 vW; varying float vDepth; varying vec4 vReflUv;
       #include <fog_pars_fragment>
+      float hash(vec2 c) { c = fract(c * vec2(123.34, 456.21)); c += dot(c, c + 45.32); return fract(c.x * c.y); }
+      // Smooth random hills: height, and how steep they are to the east and south
+      vec3 hills(vec2 c) {
+        vec2 i = floor(c), f = fract(c), u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+        float a = hash(i), b = hash(i + vec2(1, 0)), d = hash(i + vec2(0, 1)), e = hash(i + vec2(1, 1)), k = a - b - d + e;
+        return vec3(a + (b - a) * u.x + (d - a) * u.y + k * u.x * u.y, du * (vec2(b - a, d - a) + k * u.yx));
+      }
       void main() {
         vec2 p = vW.xz; float t = time;
         float far = clamp(length(vW - cameraPosition) / 95.0, 0.0, 1.0);
-        vec2 s = vec2(0.0);
-        s += vec2(0.8, 0.6) * cos(dot(p, vec2(0.8, 0.6)) * 2.1 + t * 1.1 + sin(p.y * 0.7));
-        s += vec2(-0.5, 0.86) * cos(dot(p, vec2(-0.5, 0.86)) * 3.4 + t * 1.45 + sin(p.x * 0.9));
-        s += vec2(0.95, -0.3) * cos(dot(p, vec2(0.95, -0.3)) * 6.3 - t * 1.95 + sin(p.y * 1.7)) * 0.75;
-        vec3 n = normalize(vec3(s.x * 0.024 * (1.0 - far * 0.68), 1.0, s.y * 0.024 * (1.0 - far * 0.68)));
+        // Wind ripples of several sizes, each drifting its own way; fine ones fade out where they would only shimmer
+        vec2 s = vec2(0.0), q = p * 0.55, drift = vec2(0.22, 0.13);
+        float size = 1.0, pixel = max(fwidth(p.x), fwidth(p.y));
+        float gust = 0.55 + 0.9 * hills(p * 0.07 + t * 0.03).x; // calm and ruffled patches
+        for (int i = 0; i < 4; i++) {
+          s += hills(q + drift * t * sqrt(size)).yz * (1.0 - smoothstep(0.2, 0.7, pixel * size * 0.55));
+          q = mat2(1.6, 1.2, -1.2, 1.6) * q + 7.3; size *= 2.0; drift = vec2(-drift.y, drift.x) * 1.05;
+        }
+        s *= 0.02 * gust * (1.0 - far * 0.5);
+        vec3 n = normalize(vec3(-s.x, 1.0, -s.y));
         vec3 v = normalize(cameraPosition - vW), r = reflect(-v, n);
-        float fresnel = 0.06 + 0.86 * pow(1.0 - max(dot(v, n), 0.0), 3.2);
+        float fresnel = 0.17 + 0.78 * pow(1.0 - max(dot(v, n), 0.0), 3.2);
         // Fallback procedural horizon reflection + real-time planar mirror reflection when active!
         float a = atan(r.x, r.z), trees = 0.14 + 0.038 * sin(a * 23.0) + 0.025 * sin(a * 57.0 + 1.0);
         vec3 up = mix(vec3(0.06, 0.14, 0.06), mix(low, high, smoothstep(0.0, 0.6, max(r.y, 0.0))), smoothstep(trees - 0.03, trees + 0.05, r.y));
@@ -467,22 +466,17 @@ function createWater(): THREE.ShaderMaterial {
           vec2 clamped = clamp(ruv, 0.002, 0.998);
           vec3 planar = texture2D(tReflect, clamped).rgb;
           float edge = smoothstep(0.0, 0.06, ruv.x) * smoothstep(1.0, 0.94, ruv.x) * smoothstep(0.0, 0.06, ruv.y) * smoothstep(1.0, 0.94, ruv.y);
-          up = mix(up, planar, edge * 0.86);
+          up = mix(up, planar, mix(0.86, 1.0, 1.0 - edge)); // past the rim of the mirror its last pixels go on, not a sky of another hour
         }
-        // Depth-driven absorption + dual-layer animated underwater caustics in shallow water.
+        // Murky pond water: olive near the banks, dark in the middle, with slow clouds of algae. It gets no light of its own.
         float d = smoothstep(0.0, 0.95, vDepth);
-        float ca1 = abs(sin(p.x * 1.5 + t * 1.2 + sin(p.y * 1.3 - t * 0.8)));
-        float ca2 = abs(sin(p.y * 1.4 - t * 1.1 + cos(p.x * 1.6 + t * 0.9)));
-        float caustic = pow(1.0 - min(ca1, ca2), 4.0);
-        vec3 base = mix(shallow, deep, d) * (0.9 + 0.1 * sin(p.x * 0.11) * sin(p.y * 0.17));
-        base += vec3(0.16, 0.22, 0.14) * caustic * (1.0 - d * 0.85) * (1.0 - far);
-        float refl = clamp(fresnel * mix(0.45, 0.92, d), 0.0, 0.90);
+        float algae = hills(p * 0.13).x * 0.65 + hills(p * 0.41 + 19.0).x * 0.35;
+        vec3 base = mix(shallow, deep, d) * (0.82 + 0.36 * algae) * (0.25 + 0.75 * daylight);
+        float refl = clamp(fresnel * mix(0.6, 0.95, d), 0.0, 0.90);
         vec3 c = mix(base, up, refl);
         // Crisp sun glitter (blooms gently under UnrealBloomPass!) + animated shoreline foam edge
-        c += vec3(1.15, 1.05, 0.84) * (pow(max(dot(r, sun), 0.0), 260.0) * 1.2 + pow(max(dot(r, sun), 0.0), 42.0) * 0.14) * (0.55 + 0.45 * d);
-        float shoreFoam = (1.0 - smoothstep(0.0, 0.14, vDepth)) * (0.35 + 0.25 * sin(p.x * 3.1 + p.y * 2.9 + t * 2.0));
-        c = mix(c, vec3(0.76, 0.80, 0.72), shoreFoam * 0.35 * (1.0 - far));
-        float alpha = mix(0.48, 0.96, smoothstep(0.0, 0.65, vDepth));
+        c += vec3(1.15, 1.05, 0.84) * (pow(max(dot(r, sun), 0.0), 260.0) * 1.2 + pow(max(dot(r, sun), 0.0), 42.0) * 0.14) * (0.55 + 0.45 * d) * daylight;
+        float alpha = mix(0.55, 0.98, smoothstep(0.0, 0.45, vDepth));
         gl_FragColor = vec4(c, max(alpha, refl * 0.85));
         #include <colorspace_fragment>
         #include <fog_fragment>
