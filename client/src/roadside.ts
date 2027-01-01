@@ -226,15 +226,24 @@ export function createRoadside(roads: Map<string, RoadShape>): THREE.Group {
 
   // Boundary walls
   for (const { line, height, style } of FENCES) {
-    const [face, pier, cap] = style === 'grey' ? [0xdedcd4, 0xe7e5de, 0x8c8b86] : [BRICK, WHITE, WHITE];
+    const [face, pier, cap] =
+      style === 'red-white' ? [0xf2f0e8, 0xc93444, 0xc93444]
+        : style === 'grey' ? [0xdedcd4, 0xe7e5de, 0x8c8b86]
+          : [BRICK, WHITE, WHITE];
     line.slice(1).forEach((b, i) => {
       const a = line[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), angle = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
       const at = (t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
       box(at(0.5), len, 0, height, 0.16, face, angle);
-      box(at(0.5), len, height, height + 0.1, 0.3, cap, angle);
+      if (style === 'red-white') {
+        // Exact crimson-red top band & coping framing recessed off-white panels (Main Gate -> before Admin Building)
+        box(at(0.5), len, height - 0.16, height + 0.08, 0.28, cap, angle);
+        box(at(0.5), len, 0, 0.12, 0.22, 0xd8d5cc, angle);
+      } else {
+        box(at(0.5), len, height, height + 0.1, 0.3, cap, angle);
+      }
       const isGraffitiWall = style === 'brick' && len > 15;
-      const n = isGraffitiWall ? 7 : Math.max(1, Math.round(len / 3));
-      for (let k = 0; k <= n; k++) box(at(k / n), 0.28, 0, height + 0.02, 0.28, pier, angle);
+      const n = isGraffitiWall ? 7 : Math.max(1, Math.round(len / (style === 'red-white' ? 3.2 : 3)));
+      for (let k = 0; k <= n; k++) box(at(k / n), 0.28, 0, height + 0.04, 0.28, pier, angle);
       if (isGraffitiWall) {
         // Mount all 7 real campus graffiti panels onto the 7 bays (facing west toward University Road!)
         const bayW = len / n - 0.30;

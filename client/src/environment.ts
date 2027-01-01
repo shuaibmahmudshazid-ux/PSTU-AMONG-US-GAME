@@ -286,12 +286,15 @@ function createAmbientParticles(count: number): THREE.Points {
         worldPos.y = mod(p.y, span.y) + 0.2;
         vec4 mv = viewMatrix * vec4(worldPos, 1.0);
         float dist = max(-mv.z, 1.0);
-        // Fine sparkling sunlit dust motes + occasional slightly softer drifting haze specks
-        float baseSz = mix(34.0 + aSeed.x * 26.0, 70.0, uNight);
-        gl_PointSize = clamp((baseSz * aSeed.y) / dist, 1.6, 8.5);
+        // Ultra-tiny PM2.5 airborne micro-dust by day (1-2.2px specks), soft glowing fireflies at night
+        float baseSz = mix(7.5 + aSeed.x * 5.5, 68.0, uNight);
+        gl_PointSize = clamp((baseSz * aSeed.y) / dist, 0.8, mix(2.3, 7.5, uNight));
         vKind = aSeed.x;
-        vPulse = mix(0.55 + 0.45 * sin(uTime * 1.4 + aSeed.z * 3.0), pow(0.5 + 0.5 * sin(uTime * 2.6 + aSeed.z * 5.0), 2.5), uNight);
-        vAlpha = smoothstep(25.0, 6.0, dist) * smoothstep(0.18, 0.9, worldPos.y);
+        // Faint intermittent sunlit glint ("majhe majhe halka visible") for daytime dust; pulsing glow for night fireflies
+        float dustGlint = pow(max(0.0, sin(uTime * 0.85 + aSeed.z * 6.0) * sin(uTime * 0.37 + aSeed.x * 11.0)), 2.8);
+        float fireflyPulse = pow(0.5 + 0.5 * sin(uTime * 2.6 + aSeed.z * 5.0), 2.5);
+        vPulse = mix(dustGlint, fireflyPulse, uNight);
+        vAlpha = smoothstep(mix(16.0, 25.0, uNight), 4.5, dist) * smoothstep(0.18, 0.9, worldPos.y);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -301,11 +304,11 @@ function createAmbientParticles(count: number): THREE.Points {
       void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0;
         if (r > 1.0) discard;
-        float glow = exp(-r * r * mix(3.6, 5.2, vKind));
-        vec3 dustCol = mix(vec3(0.95, 0.89, 0.74), vec3(1.0, 0.76, 0.46), uWarm);
+        float glow = exp(-r * r * mix(4.2, 5.2, vKind));
+        vec3 dustCol = mix(vec3(0.95, 0.90, 0.78), vec3(1.0, 0.78, 0.52), uWarm);
         vec3 fireflyCol = vec3(0.88, 1.0, 0.42);
         vec3 col = mix(dustCol, fireflyCol, uNight);
-        float strength = mix(0.36 + 0.18 * uWarm, 0.95, uNight);
+        float strength = mix(0.22 + 0.10 * uWarm, 0.95, uNight);
         gl_FragColor = vec4(col, glow * vAlpha * vPulse * strength);
       }
     `,

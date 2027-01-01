@@ -6,6 +6,8 @@ import { minarGround, minarObstacles } from './shahid-minar.ts';
 import { roadsideObstacles, roadsideWalls } from './roadside.ts';
 import { campusObstacles, campusWalls } from './campus-props.ts';
 import { isReplacedByOuterGate, outerGateObstacles, REPLACED_OUTER_BUILDING_IDS } from './outer-gates.ts';
+import { newBuildingObstacles } from './new-building.ts';
+import { GIRLS_HALL_IDS, girlsHallObstacles } from './girls-hall.ts';
 import { wallsOfThen } from './planting.ts';
 import { libraryObstacles } from './library.ts';
 import { bridgeObstacles, deckHeight } from './bridge.ts';
@@ -62,14 +64,21 @@ export class CollisionWorld {
 
   constructor(map: GameMap) {
     this.map = map;
-    this.obstacles = [...firstGateObstacles(map), ...minarObstacles(map), ...roadsideObstacles(), ...campusObstacles(), ...outerGateObstacles(), ...libraryObstacles(), ...bridgeObstacles(), ...cementBridgeObstacles(),
+    this.obstacles = [...firstGateObstacles(map), ...minarObstacles(map), ...roadsideObstacles(), ...campusObstacles(), ...outerGateObstacles(), ...newBuildingObstacles(), ...girlsHallObstacles(), ...libraryObstacles(), ...bridgeObstacles(), ...cementBridgeObstacles(),
+      // Separate 4-story cream-beige rear building directly behind (west of) Health Care Centre (12.0m x 8.0m)
+      { height: 12.8, ring: [[-229.1, -32.2], [-221.1, -31.5], [-220.1, -43.5], [-228.1, -44.2]] as Pt[] },
+      // Central Mosque North Extension Wing (z = -24.0..-7.6)
+      { height: 8.8, ring: [[-221.2, -23.8], [-200.9, -22.6], [-201.9, -6.6], [-222.2, -7.8]] as Pt[] },
+      // CSIT hexagonal tree-bench planters north of CSIT porch
+      { height: 0.6, top: 0.52, ring: [[-186.1, -68.2], [-185.0, -70.1], [-183.0, -70.1], [-181.9, -68.2], [-183.0, -66.3], [-185.0, -66.3]] as Pt[] },
+      { height: 0.6, top: 0.52, ring: [[-184.8, -74.6], [-183.8, -76.4], [-181.8, -76.4], [-180.8, -74.6], [-181.8, -72.8], [-183.8, -72.8]] as Pt[] },
       ...map.houses.filter((h) => !isReplacedByOuterGate(h.at[0], h.at[1])).map((h) => ({ ring: h.ring, height: h.h + 0.6 }))];
     for (const o of this.obstacles) this.addObstacle(o);
-    for (const b of map.buildings) if (!REPLACED_OUTER_BUILDING_IDS.has(b.id)) this.index(this.solids, b.outer, 0, { ring: b.outer, holes: b.holes, top: Infinity });
+    for (const b of map.buildings) if (!REPLACED_OUTER_BUILDING_IDS.has(b.id) && !GIRLS_HALL_IDS.has(b.id)) this.index(this.solids, b.outer, 0, { ring: b.outer, holes: b.holes, top: Infinity });
     for (const r of map.roads) r.points.slice(1).forEach((b, i) =>
       this.index(this.roadParts, [r.points[i], b], r.width / 2 + ROAD_MARGIN, { a: r.points[i], b, half: r.width / 2 }));
     for (const b of map.buildings) {
-      if (REPLACED_OUTER_BUILDING_IDS.has(b.id)) continue;
+      if (REPLACED_OUTER_BUILDING_IDS.has(b.id) || GIRLS_HALL_IDS.has(b.id)) continue;
       const height = buildingHeight(b);
       for (const ring of [b.outer, ...b.holes]) {
         ring.forEach((a, i) => this.addWall({ a, b: ring[(i + 1) % ring.length], height, top: Infinity }));

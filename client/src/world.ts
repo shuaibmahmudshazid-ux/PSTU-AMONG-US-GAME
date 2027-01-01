@@ -19,6 +19,11 @@ import { applySurfaceNoise, campusEnvMap, getGatePbrKit, makeFacadePbrMaterial }
 import { addGround, afterGround, trimBuried } from './ground.ts';
 import { createBazaar } from './bazaar.ts';
 import { createOuterGateBuildings } from './outer-gates.ts';
+import { createNewBuilding } from './new-building.ts';
+import { createGirlsHall } from './girls-hall.ts';
+import { GIRLS_HALL_IDS } from '../../shared/girls-hall.ts';
+import { createCentralMosqueExtension } from './central-mosque.ts';
+import { createEastSideFaculties } from './east-faculties.ts';
 import { REPLACED_OUTER_BUILDING_IDS } from '../../shared/outer-gates.ts';
 import { createCampusDetails } from './campus.ts';
 import { createSherEBanglaHall } from './sher-e-bangla.ts';
@@ -106,7 +111,7 @@ function addBuildings(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
     }
   };
   map.buildings.forEach((b) => {
-    if (b.id === 'e8' || b.id === HIGHWAY_TOWER_ID || b.id === ADMIN_BUILDING_ID || TRANSPORT_IDS.has(b.id) || b.id === HEALTH_CENTRE_ID || REPLACED_OUTER_BUILDING_IDS.has(b.id)) return; // rendered as bespoke landmarks
+    if (b.id === 'e8' || b.id === HIGHWAY_TOWER_ID || b.id === ADMIN_BUILDING_ID || TRANSPORT_IDS.has(b.id) || b.id === HEALTH_CENTRE_ID || REPLACED_OUTER_BUILDING_IDS.has(b.id) || GIRLS_HALL_IDS.has(b.id)) return; // rendered as bespoke landmarks
     const h = b.levels * FLOOR_HEIGHT, outer = drawnOutline(b);
     const rings = [{ ring: oriented(outer, true), yard: false }, ...b.holes.map((r) => ({ ring: oriented(r, false), yard: true }))];
     for (const { ring, yard } of rings) {
@@ -183,7 +188,7 @@ function addLandmarks(scene: THREE.Scene, map: GameMap, maxAnisotropy: number, r
   if (firstGate) scene.add(firstGate);
   const minar = createShahidMinar(map);
   if (minar) scene.add(minar);
-  scene.add(createRoadside(roads), createCampusDetails(roads), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBazaar(map), createOuterGateBuildings(), createHighwayTower(map));
+  scene.add(createRoadside(roads), createCampusDetails(roads), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createCentralMosqueExtension(maxAnisotropy), createEastSideFaculties(maxAnisotropy), createBazaar(map), createOuterGateBuildings(), createNewBuilding(maxAnisotropy), createGirlsHall(maxAnisotropy), createHighwayTower(map));
 }
 
 export function buildScene(map: GameMap, maxAnisotropy: number, roads: Map<string, RoadShape>): THREE.Scene {

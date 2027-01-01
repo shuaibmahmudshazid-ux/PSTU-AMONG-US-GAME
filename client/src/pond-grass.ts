@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CollisionWorld } from '../../shared/collision.ts';
+import { distToSegment } from '../../shared/collision.ts';
 import { deckHeight } from '../../shared/bridge.ts';
 import { cementDeckHeight } from '../../shared/pirtola-bridge.ts';
 import type { GameMap } from '../../shared/map.ts';
@@ -49,7 +50,8 @@ export class PondGrass {
           const k = rnd(), down = from + rnd() * (to - from), turn = (rnd() - 0.5) * 0.9, big = size * (0.7 + rnd() * 0.6), tone = [rnd(), rnd()];
           const x0 = a[0] + (b[0] - a[0]) * k, z0 = a[1] + (b[1] - a[1]) * k, sx = shore[i][0] + (shore[j][0] - shore[i][0]) * k, sz = shore[i][1] + (shore[j][1] - shore[i][1]) * k;
           const x = x0 + (sx - x0) * down, z = z0 + (sz - z0) * down;
-          if (world.onRoad(x0, z0, 0.75) || world.onRoad(x, z, 0.75) || onWide(x0, z0, 0.75) || onWide(x, z, 0.75) || world.insideBuilding(x, z) || deckHeight(x, z) >= 0 || cementDeckHeight(x, z) >= 0) continue;
+          const onDrain = distToSegment(x, z, [-244.6, 33.0], [-223.65, -93.11]) < 1.25 || distToSegment(x0, z0, [-244.6, 33.0], [-223.65, -93.11]) < 1.25;
+          if (onDrain || world.onRoad(x0, z0, 0.75) || world.onRoad(x, z, 0.75) || onWide(x0, z0, 0.75) || onWide(x, z, 0.75) || world.insideBuilding(x, z) || deckHeight(x, z) >= 0 || cementDeckHeight(x, z) >= 0) continue;
           o.position.set(x, down > 0 ? BANK_MID * down * 2 : 0, z);
           o.rotation.y = Math.atan2(sx - x0, sz - z0) + turn; o.scale.set(big, big, big); o.updateMatrix();
           const key = `${hang},${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;

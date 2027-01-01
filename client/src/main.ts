@@ -74,8 +74,8 @@ async function boot() {
   if (timeSel) { timeSel.value = env.timeMode; timeSel.onchange = () => env.setTimeMode(timeSel.value as TimeMode); }
   if (weatherSel) { weatherSel.value = env.weatherMode; weatherSel.onchange = () => env.setWeatherMode(weatherSel.value as WeatherMode); }
   await nextFrame();
-  const trees = new Trees(scene, world.trees, touch ? 40 : 75); // less detail on phones
-  const pondGrass = new PondGrass(scene, map, world, touch ? 45 : 80);
+  const trees = new Trees(scene, world.trees, touch ? 75 : 220); // full detail across campus sightlines (no LOD popping)
+  const pondGrass = new PondGrass(scene, map, world, touch ? 100 : 280);
   const turf = new Turf(scene, map, world, touch); camera.layers.enable(1);
   joinNear(scene); splitWide(scene); // after the turf, which looks at everything that was built
   const tiny = new Tiny(scene);
@@ -330,9 +330,9 @@ renderer.setAnimationLoop((now) => {
     wardrobe.update(renderer);
     scene.updateMatrixWorld();
     const all = renderer.shadowMap.needsUpdate; // the shadows are drawn with everything, and kept for a while
-    tiny.hide(camera.position, all ? 0 : 0.012); // the mirror of the ponds is a small picture
+    tiny.hide(camera.position, all || !touch ? 0 : 0.012); // keep all buildings & details visible on desktop (zero pop-in)
     waterRefl?.update(renderer, scene, camera);
-    tiny.hide(camera.position, all ? 0 : 0.0022);
+    tiny.hide(camera.position, all || !touch ? 0 : 0.0022);
     postFx.render();
   }
 

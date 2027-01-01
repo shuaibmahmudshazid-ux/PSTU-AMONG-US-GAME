@@ -1,5 +1,5 @@
 // Facade styles and entrances of the campus buildings, matched to the photos in /photos (see photos/SOURCES.md).
-import { CANOPY, FRONT, LIBRARY, LIBRARY_AT, onLibrary, PATH, PIERS, POTS } from '../../shared/library.ts';
+import { CANOPY, FRONT, LIBRARY, LIBRARY_AT, onLibrary, PATH, POTS } from '../../shared/library.ts';
 import * as THREE from 'three';
 import type { Building, Pt } from '../../shared/map.ts';
 import { canvasTexture } from './textures.ts';
@@ -257,27 +257,21 @@ export function createDetails(roofOf: (id: string) => number): THREE.Group {
     paint(box([-w / 2, w / 2], [0, h], [-d / 2, d / 2]), hex, new THREE.Matrix4().setPosition(x, y, z));
 
   // Administrative Building golden porch & courtyard are now rendered by bespoke PBR admin-building.ts.
-  { // Central Library: canopy, gate and window in the folded front (the brick walls come with the building)
-    const f = front(LIBRARY_AT, [-1, 0]), tan = 0xd29c74, dark = 0x1b1d1f;
+  { // Central Library: folded brick canopy, collapsible gate & upper window (chrome signage, butterfly parapet & murals in east-faculties.ts)
+    const f = front(LIBRARY_AT, [-1, 0]), tan = 0xc88d5c, dark = 0x1b1d1f;
     f.prism(PATH, [0, 0.05], 0xc3bcac);
-    f.prism(CANOPY, [3.3, 4.9], tan); f.prism(CANOPY, [3.24, 3.31], 0xcfcabd);
-    for (const [u, v] of PIERS) f.solid([u - 0.35, u + 0.35], [0, 3.3], [v - 0.35, v + 0.35], tan);
-    for (let i = 0; i < 3; i++) f.solid([-2.9, 2.9], [0, 0.45 - i * 0.15], [2.4, 3.9 + i * 0.3], 0xa9825f);
+    f.prism(CANOPY, [3.3, 4.9], tan); f.prism(CANOPY, [3.24, 3.31], 0xe8e5dc);
+    for (let i = 0; i < 4; i++) f.solid([-2.9, 2.9], [0, 0.52 - i * 0.13], [2.4, 3.7 + i * 0.28], 0xa9825f);
     // Folding steel gate with the wooden door behind it.
-    f.solid([-2.9, 2.9], [0.45, 3.24], [2.4, 3.3], dark);
-    f.solid([-0.3, 1.1], [0.45, 2.6], [3.3, 3.34], 0x6b4a2c);
+    f.solid([-2.9, 2.9], [0.52, 3.24], [2.4, 3.3], dark);
+    f.solid([-0.3, 1.1], [0.52, 2.6], [3.3, 3.34], 0x6b4a2c);
     for (const u of [-0.12, 0.5]) f.solid([u, u + 0.42], [1.2, 2.4], [3.34, 3.36], 0x9fb0a8);
-    for (let u = -2.85; u <= 2.86; u += 0.19) if (u < -0.35 || u > 1.15) f.solid([u - 0.02, u + 0.02], [0.45, 3.2], [3.36, 3.4], 0x4a4d50);
+    for (let u = -2.85; u <= 2.86; u += 0.19) if (u < -0.35 || u > 1.15) f.solid([u - 0.02, u + 0.02], [0.52, 3.2], [3.36, 3.4], 0x4a4d50);
     for (const y of [1.3, 2.3]) for (const [a, b] of [[-2.9, -0.35], [1.15, 2.9]]) f.solid([a, b], [y, y + 0.05], [3.36, 3.41], 0x4a4d50);
-    f.sign('CENTRAL LIBRARY', 2.6, 0.42, 0.4, 2.98, 3.43, '#dfe9e2', '#1f5a48', undefined, 'Georgia, serif');
     // Window above the canopy.
     f.solid([-1.55, 1.55], [5.45, 7], [2.4, 2.54], 0x5a3f2e); f.solid([-1.45, 1.45], [5.55, 6.9], [2.54, 2.57], 0x23292c);
     for (const u of [-0.75, 0.05]) f.solid([u, u + 0.06], [5.55, 6.9], [2.57, 2.6], 0x0f1112);
     for (const s of [-1, 1]) for (let k = 0; k < 6; k++) f.solid([s * (0.9 + k * 0.1) - 0.01, s * (0.9 + k * 0.1) + 0.01], [5.55, 6.9], [2.57, 2.6], 0x8b8f8d);
-    // Raised metal letters on the long slanted side of the canopy.
-    const a = onLibrary(CANOPY[1]), b = onLibrary(CANOPY[2]), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const face = front([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [-(b[1] - a[1]) / len, (b[0] - a[0]) / len]);
-    face.sign('CENTRAL LIBRARY', len * 0.98, 1.15, 0, 4.12, 0.03, '#24382f', undefined, undefined, 'Arial, sans-serif');
     // Painted flower pots at the path with lush leafy shrubs.
     const libBushes = new BushBatch();
     for (const [x, z] of POTS) {
@@ -289,70 +283,17 @@ export function createDetails(roofOf: (id: string) => number): THREE.Group {
     if (libBushMesh) group.add(libBushMesh);
     tank(-163.5, -84, roofOf(LIBRARY), 4, 4.5, CONCRETE, 2.6); // stair house
   }
-  { // Fisheries / NFS: curved cream canopy with "FACULTY OF FISHERIES AND NFS" + chrome Hilsa statue + soffit lights (Video 1!)
-    const y = roofOf(FISH), f = front([-188.4, -10.9], [-1, 0]);
+  { // Fisheries / NFS recessed doorway & soffit lights (tan-brick curved canopy, Hilsa emblem & facade signage in east-faculties.ts)
+    const f = front([-188.4, -10.9], [-1, 0]);
     const kit = getGatePbrKit();
     f.door(2.6, 2.7, 0.5);
-    // Curved cream canopy + dark collapsible gate & glowing interior sign
-    paint(new THREE.CylinderGeometry(3.15, 3.15, 0.62, 36).translate(-188.4, 3.32, -10.9), 0xe6e0d2);
-    // Curved front signboard reading "FACULTY OF FISHERIES AND NFS" wrapped around the west arc of the canopy
-    const fishArcTex = canvasTexture(1024, 140, (g) => {
-      g.fillStyle = '#e8e2d4'; g.fillRect(0, 0, 1024, 140);
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = '800 54px Arial, sans-serif';
-      g.fillStyle = '#2a221c'; g.fillText('FACULTY OF FISHERIES AND NFS', 515, 74);
-      g.fillStyle = '#d4dbe0'; g.fillText('FACULTY OF FISHERIES AND NFS', 512, 71);
-    });
-    const arcMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.18, 3.18, 0.56, 32, 1, true, -Math.PI * 0.92, Math.PI * 0.84).translate(-188.4, 3.32, -10.9),
-      new THREE.MeshStandardMaterial({ map: fishArcTex, roughness: 0.35, metalness: 0.25, envMap: campusEnvMap() }),
-    );
-    group.add(arcMesh);
-    // Glowing LED soffit lights under the curved canopy + white light bar behind the Hilsa statue
     for (const dz of [-1.2, 0, 1.2]) {
       group.add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 10).translate(-190.6, 2.99, -10.9 + dz), kit.warmLight));
     }
-    group.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 2.4).translate(-188.9, 5.15, -10.9), kit.warmLight));
-    // Gleaming chrome-metallic sculpted Hilsa (ইলিশ) fish statue on pedestal atop the canopy!
-    const hilsa = new THREE.Group();
-    hilsa.position.set(-190.9, 4.35, -10.9);
-    const chrome = kit.steel;
-    hilsa.add(
-      new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12).scale(0.16, 0.36, 1.28), chrome), // streamlined body
-      new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.72, 4).scale(0.22, 1, 1).rotateX(Math.PI / 2).translate(0, 0, -1.38), chrome), // forked tail
-      new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.42, 4).scale(0.25, 1, 1.3).rotateX(-0.35).translate(0, 0.36, -0.1), chrome), // dorsal fin
-      new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.65, 8).translate(0, -0.45, 0), kit.darkMetal), // mounting stand
-    );
-    group.add(hilsa);
-    hipRoof(-183.5, -10.5, y, 6.5, 0xe3e1d8, 0xb8513c);
+    tank(-183.5, -10.5, roofOf(FISH), 4.5, 4.5, 0xd8d6ce, 2.2); // flat grey concrete stair penthouse (no red hip roof per Street View!)
   }
-  { // CSE & BA: illuminated white "IT" entrance canopy + glowing warm foyer + tiled pillars (Video 3, 00:10-00:14!)
-    const y = roofOf(CSE), f = front([-179.8, -63.6], [-1, 0]);
-    const kit = getGatePbrKit();
-    f.door(3.4, 2.8);
-    // White tiled entrance canopy & columns
-    f.canopy(7.2, 3.0, 0.85, 2.8, 0xf2f4f6, 0xe8eaec);
-    const itSignTex = canvasTexture(1024, 150, (g) => {
-      g.fillStyle = '#f6f8fa'; g.fillRect(0, 0, 1024, 150);
-      // Blue geometric cube icon + bold blue "IT" (exact match to Video 3!)
-      g.fillStyle = '#1d4d8f';
-      g.fillRect(36, 30, 76, 86);
-      g.fillStyle = '#ffffff'; g.fillRect(54, 48, 40, 50);
-      g.fillStyle = '#1d4d8f';
-      g.font = '900 84px Arial, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left';
-      g.fillText('IT', 132, 78);
-      g.fillStyle = '#2c3a4a'; g.font = '700 44px Arial, sans-serif';
-      g.fillText('FACULTY OF CSE · PSTU', 260, 78);
-    });
-    const itSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.0, 0.82).rotateY(-Math.PI / 2).translate(-182.63, 3.43, -63.6),
-      new THREE.MeshStandardMaterial({ map: itSignTex, emissive: 0xdceeff, emissiveIntensity: 0.45, roughness: 0.25 }),
-    );
-    group.add(itSign);
-    // Warm glowing foyer soffit lights under the IT canopy
-    for (const dz of [-1.6, 0, 1.6]) {
-      group.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 10).translate(-181.2, 2.98, -63.6 + dz), kit.warmLight));
-    }
+  { // BBA & CSE south prow rooftop penthouse (CSIT front facade, marble porch & covered walkway are rendered in east-faculties.ts)
+    const y = roofOf(CSE);
     hipRoof(-181, -39.5, y, 6, 0xe3e1d8, 0xb8513c);
   }
   { // Agriculture Faculty: the main entrance faces the bridge
@@ -388,11 +329,36 @@ export function createDetails(roofOf: (id: string) => number): THREE.Group {
     hipRoof(277, -44, y, 6, 0xece6d8, 0xc7606a); hipRoof(296, -45, y, 6, 0xece6d8, 0xc7606a);
     tank(246, -44, y, 6, 4, 0x6d6a5c); tank(318, -46, y, 6, 4, 0x6d6a5c);
   }
-  { // TSC: wide sign over the entrance and a blue metal roof
-    const f = front([-197, -81.9], [0.99, 0.12]);
-    f.solid([-3.6, 3.6], [0, 3.4], [-0.2, 0.55], 0x8a4a36); f.door(5, 2.9, 0.62);
-    f.solid([-4.6, 4.6], [3.4, 4.6], [0, 2.8], 0xe3e6e7);
-    f.sign('ছাত্র-শিক্ষক কেন্দ্র', 9.2, 1.2, 0, 4, 2.83, '#27336f', '#f2f2ee', '#8a4a36');
+  { // TSC: single centered main entrance canopy ("ছাত্র-শিক্ষক কেন্দ্র" on East front, "T S C" on South side) & blue metal roof
+    const tscPos: Pt = [-198.45, -69.45], tscOut: Pt = [0.9925, 0.1226];
+    const f = front(tscPos, tscOut);
+    // Glossy brown-terracotta tiled entrance surround + 3 entrance steps + collapsible steel accordion gate (exact match to photo!)
+    f.solid([-3.6, 3.6], [0, 3.35], [-0.15, 0.60], 0x8a422c);
+    for (let s = 0; s < 3; s++) f.solid([-2.9, 2.9], [0, 0.42 - s * 0.14], [0.58, 0.92 + s * 0.28], 0x8e523e);
+    f.solid([-2.6, 2.6], [0.42, 3.05], [0.52, 0.62], 0x1c1816); // dark entrance recess
+    for (let gx = -2.48; gx <= 2.48; gx += 0.22) f.solid([gx - 0.02, gx + 0.02], [0.42, 3.04], [0.62, 0.67], 0x4e433c);
+    for (const gy of [1.05, 1.75, 2.45]) f.solid([-2.55, 2.55], [gy, gy + 0.035], [0.62, 0.67], 0x4e433c);
+    // Single cantilevered canopy (no front posts): white soffit, brown-terracotta border trim, "ছাত্র-শিক্ষক কেন্দ্র" front, "T S C" south side!
+    f.solid([-4.2, 4.2], [3.32, 4.34], [0, 3.10], 0xf2f2ee);
+    f.solid([-4.26, 4.26], [3.26, 3.38], [0, 3.16], 0x8a422c);
+    f.solid([-4.26, 4.26], [4.28, 4.40], [0, 3.16], 0x8a422c);
+    f.sign('ছাত্র-শিক্ষক কেন্দ্র', 8.4, 0.96, 0, 3.83, 3.14, '#1b2a6e', '#f2f2ee', '#8a422c');
+    const tscSideTex = canvasTexture(512, 110, (g) => {
+      g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, 512, 110);
+      // Subtle vertical white ceramic tile joints matching the photo
+      g.strokeStyle = 'rgba(130, 120, 110, 0.22)'; g.lineWidth = 1.5;
+      for (let tx = 24; tx < 512; tx += 24) { g.beginPath(); g.moveTo(tx, 0); g.lineTo(tx, 110); g.stroke(); }
+      g.strokeStyle = '#8a422c'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 100);
+      g.fillStyle = '#1b2a6e'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '700 72px Arial, sans-serif';
+      g.fillText('T   S   C', 256, 58);
+    });
+    const tscSouthSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.12, 0.96).rotateY(-Math.PI / 2).translate(-4.24, 3.83, 1.55),
+      new THREE.MeshStandardMaterial({ map: tscSideTex, roughness: 0.32 }),
+    );
+    tscSouthSign.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(tscOut[0], tscOut[1])).setPosition(tscPos[0], 0, tscPos[1]));
+    group.add(tscSouthSign);
     const y = roofOf(TSC) + 0.05, [nw, ne, se, sw]: Pt[] = [[-222.3, -94], [-195.3, -90.6], [-198.2, -67.5], [-225.6, -70.9]];
     const mid = (p: Pt, q: Pt): Pt => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], w = mid(nw, sw), e = mid(ne, se);
     const v = (p: Pt, h: number) => [p[0], y + h, p[1]];
@@ -515,33 +481,13 @@ export function createDetails(roofOf: (id: string) => number): THREE.Group {
     const tscBushMesh = tscBushes.mesh();
     if (tscBushMesh) group.add(tscBushMesh);
 
-    // East wall veranda step, red crate, blue water packs, & clean projecting "T S C" canopy sign (Photo 3!)
+    // East wall veranda step, red crate, & blue water packs near southeast corner
     const eWall = front([-199.6, -60.0], [0.993, 0.122]);
     // Raised tiled veranda along east side from southeast corner northwards
     eWall.solid([-11.2, 3.0], [0, 0.28], [0, 1.35], 0x9c6b58);
     // Red plastic crate & stacked mineral water bottle packs near corner
     eWall.solid([-10.8, -10.1], [0.28, 0.56], [0.2, 0.72], 0xc82a26);
     eWall.solid([-9.9, -9.1], [0.28, 0.82], [0.15, 0.75], 0x6eaad4);
-    // Clean projecting "T S C" entrance canopy (white fascia + terracotta border + bold black "T S C")
-    eWall.solid([-3.4, 3.4], [3.05, 3.92], [0, 3.4], 0xf2f2ee);
-    eWall.solid([-3.45, 3.45], [2.98, 3.08], [0, 3.45], 0x8a422c);
-    eWall.solid([-3.45, 3.45], [3.90, 4.00], [0, 3.45], 0x8a422c);
-    for (const u of [-3.1, 3.1]) eWall.solid([u - 0.14, u + 0.14], [0, 3.05], [2.8, 3.1], 0xe4e6e8);
-    eWall.sign('T  S  C', 5.4, 0.78, 0, 3.48, 3.43, '#1e2024', '#f2f2ee', '#8a422c', 'Arial, sans-serif');
-    // Also sign on the south-facing side of the canopy (visible when walking up from the mural as in Photo 3!)
-    const tscSideTex = canvasTexture(512, 110, (g) => {
-      g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, 512, 110);
-      g.strokeStyle = '#8a422c'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 100);
-      g.fillStyle = '#1b1d20'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = '700 68px Arial, sans-serif';
-      g.fillText('T   S   C', 256, 58);
-    });
-    const tscSouthSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 0.78).rotateY(-Math.PI / 2).translate(-3.43, 3.48, 1.7),
-      new THREE.MeshStandardMaterial({ map: tscSideTex, roughness: 0.35 }),
-    );
-    tscSouthSign.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(0.993, 0.122)).setPosition(-199.6, 0, -60.0));
-    group.add(tscSouthSign);
 
     // Warm glowing emissive streetlamp right beside the TSC entrance road (blooms at night like Photo 3!)
     const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 6.2, 8).translate(-195.8, 3.1, -56.2), kit.darkMetal);
@@ -573,11 +519,7 @@ export function createDetails(roofOf: (id: string) => number): THREE.Group {
     f.solid([-2.3, 2.3], [3.15, 3.5], [0, 1.6], 0x7fb0d4); f.solid([-2.3, 2.3], [6.4, 6.8], [0, 1.5], 0x8fbddb);
     archAt(0, 0.7, 2.6, 2.2, 1.1, 0.02, 0xf1efe9, 0x6f7d72); archAt(0, 3.8, 2.6, 2.3, 1.1, 0.02, 0xf1efe9, 0x3f5560);
     f.solid([-1.5, 1.5], [0.35, 0.6], [1.1, 1.4], 0xf1efe9);
-    f.solid([9.5, 17.5], [3, 3.25], [0, 4], 0xe4e2da); // porch
-    for (const u of [9.8, 17.2]) f.solid([u - 0.2, u + 0.2], [0, 3], [3.4, 3.8], 0xf1efe9);
-    f.solid([10, 17], [0, 0.12], [0, 4], 0xb02a30);
-    f.solid([12, 15], [0.1, 2.6], [0, 0.1], 0x2a2320);
-    for (let u = 12; u <= 15; u += 0.3) f.solid([u - 0.03, u + 0.03], [0.1, 2.6], [0.1, 0.16], 0x9a8f80);
+    // Pergola entrance porch & North Extension Wing are rendered by bespoke PBR central-mosque.ts
   }
   // Health Care Centre is now rendered as a bespoke PBR landmark in health-centre.ts.
   const g = new THREE.BufferGeometry();

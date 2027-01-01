@@ -3,10 +3,11 @@
 import type { Obstacle } from './collision.ts';
 import type { Pt } from './map.ts';
 
-export interface Fence { line: Pt[]; height: number; style: 'grey' | 'brick' }
-/** East side: grey wall with piers. The gap at z = 138..140 is the gate to the teachers' lane. */
+export interface Fence { line: Pt[]; height: number; style: 'grey' | 'brick' | 'red-white' }
+/** East side: red-framed white wall from Main Gate up to before Admin Building (with open site gateway at z = 157.5..164.5); grey wall past teachers' lane. */
 export const FENCES: Fence[] = [
-  { style: 'grey', height: 1.7, line: [[-204.9, 209], [-202.8, 147], [-202.2, 140]] },
+  { style: 'red-white', height: 1.7, line: [[-204.9, 209], [-203.39, 164.5]] },
+  { style: 'red-white', height: 1.7, line: [[-203.16, 157.5], [-202.8, 147], [-202.2, 140]] },
   { style: 'grey', height: 1.7, line: [[-202.1, 138], [-199.8, 101.5], [-199.6, 78.6], [-197.2, 75.4], [-141, 79.3]] },
   { style: 'brick', height: 1.15, line: [[-187, 5.5], [-191.6, 6], [-190.8, 24.5], [-186, 25]] },
 ];

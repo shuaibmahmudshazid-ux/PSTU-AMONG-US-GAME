@@ -157,8 +157,8 @@ export function enableParallaxRelief(
 
         vec3 computePom(vec2 uv, vec3 wPos, vec3 wN) {
           float dist = length(cameraPosition - wPos);
-          if (dist > 34.0 || uPomDepth <= 0.0001) return vec3(0.0, 0.0, 1.0);
-          float fade = 1.0 - smoothstep(18.0, 34.0, dist);
+          if (dist > 72.0 || uPomDepth <= 0.0001) return vec3(0.0, 0.0, 1.0);
+          float fade = 1.0 - smoothstep(42.0, 72.0, dist);
           vec3 dp1 = dFdx(wPos);
           vec3 dp2 = dFdy(wPos);
           vec2 duv1 = dFdx(uv);

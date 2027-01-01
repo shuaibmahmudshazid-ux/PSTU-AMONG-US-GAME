@@ -72,9 +72,9 @@ export function plantTrees(map: GameMap, world: CollisionWorld): Tree[] {
     const x = t.at[0] - front[0], z = t.at[1] - front[1], ahead = x * out[0] + z * out[1], aside = x * out[1] - z * out[0];
     if (ahead > -4 && ahead < deep && aside > -left && aside < right) t.scale *= size;
   }
-  // Keep the open concrete drain (Lal Komol pond -> behind Shaheed Minar) completely clear of tree trunks
-  const drainA: Pt = [-242.3, 29.2], drainB: Pt = [-220.1, -104.5];
-  return trees.filter(({ at: [x, z] }) => distToSegment(x, z, drainA, drainB) > 2.2);
+  // Keep the open concrete drain (Lal Komol pond -> behind Shaheed Minar) and the new building's north construction yard clear of tree trunks
+  const drainA: Pt = [-243.9, 29.2], drainB: Pt = [-223.65, -93.11];
+  return trees.filter(({ at: [x, z] }) => distToSegment(x, z, drainA, drainB) > 2.2 && !(x > -204 && x < -157 && z > 155 && z < 167));
 }
 
 /** How far the leaves reach from the trunk, and how high the lowest hang, at scale 1 (the shapes are in client/src/trees.ts). */

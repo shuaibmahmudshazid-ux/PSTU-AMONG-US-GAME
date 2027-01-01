@@ -527,12 +527,13 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
       wires.push(x + (q[0] - x) * t, y - 2.2 * t * (1 - t), z + dz + (q[1] - z) * t);
   });
   { // Deep sunken concrete drain from behind Shaheed Minar straight into Lal Komol pond at the EXACT pond water level (WATER_Y = -1.15)
-    const ox = -240.52, oz = 18.36, a = Math.atan2(0.1637, -0.9865); // local +z runs South -> North
-    const zMouth = -9.6, zPondTip = -15.5, zEnd = 124.5, drainLen = zEnd - zMouth, drainMidZ = (zEnd + zMouth) / 2;
+    const ox = -242.15, oz = 18.36, a = Math.atan2(0.1637, -0.9865); // local +z runs South -> North (aligned straight along TSC west grass strip)
+    const zMouth = -8.12, zPondTip = -13.5, zEnd = 113.0, drainLen = zEnd - zMouth, drainMidZ = (zEnd + zMouth) / 2;
     const bedY = WATER_Y - 0.35; // -1.50m (35cm below water surface)
     p.at(ox, oz, a);
-    // Above-ground weathered dark-grey concrete curb rims (y = 0..0.14)
+    // Above-ground weathered dark-grey concrete curb rims (y = 0..0.14) + closed north end cap right beside Shaheed Minar / TSC NW corner
     for (const s of [-1, 1]) p.box([s * 0.56, s * 0.76], [0, 0.14], [zMouth, zEnd], 0x4b4f4c);
+    p.box([-0.76, 0.76], [0, 0.14], [zEnd - 0.20, zEnd], 0x4b4f4c);
     // Two precast grey cement culvert slabs covering the drain across Paris Road (south half + north half with expansion seam)
     p.box([-0.84, 0.84], [0.05, 0.135], [-4.58, -4.48], 0x5e615d); // recessed joint filler so water doesn't peek through the seam
     for (const [s0, s1] of [[-6.65, -4.58], [-4.48, -2.40]]) {
@@ -554,18 +555,46 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
     leftWall.position.set(-0.56, bedY / 2, 0); leftWall.rotation.y = Math.PI / 2;
     const rightWall = afterGround(new THREE.Mesh(wallGeo, innerMat));
     rightWall.position.set(0.56, bedY / 2, 0); rightWall.rotation.y = -Math.PI / 2;
-    // Outward depth occluders on the outside of the left wall (-X), right wall (+X), and north end cap (+Z)
+    // Outward depth occluders covering 100% of the drain length (zMouth..zEnd) so NOTHING underground ever shows through the earth/grass!
     const leftOcc = new THREE.Mesh(wallGeo, occluderMat);
     leftOcc.position.set(-0.56, bedY / 2, 0); leftOcc.rotation.y = -Math.PI / 2; leftOcc.renderOrder = -16;
     const rightOcc = new THREE.Mesh(wallGeo, occluderMat);
     rightOcc.position.set(0.56, bedY / 2, 0); rightOcc.rotation.y = Math.PI / 2; rightOcc.renderOrder = -16;
     const endOcc = new THREE.Mesh(new THREE.PlaneGeometry(1.12, wallH), occluderMat);
     endOcc.position.set(0, bedY / 2, drainLen / 2); endOcc.renderOrder = -16;
-    // Submerged drain bed (y = bedY, faces +Y upward)
-    const bedMesh = afterGround(new THREE.Mesh(new THREE.PlaneGeometry(1.12, drainLen).rotateX(-Math.PI / 2), bedMat));
-    bedMesh.position.y = bedY;
-    sunken.add(leftOcc, rightOcc, endOcc, leftWall, rightWall, bedMesh);
+    const endWall = afterGround(new THREE.Mesh(new THREE.PlaneGeometry(1.12, wallH), innerMat));
+    endWall.position.set(0, bedY / 2, drainLen / 2); endWall.rotation.y = Math.PI;
+    // Submerged drain bed (y = bedY, faces +Y upward): extends 2.2m into the pond mouth so it cleanly covers
+    // the flat y = 0 dirt layer where the pond bank is cut open for the drain!
+    const bedLen = drainLen + 2.2;
+    const bedMesh = afterGround(new THREE.Mesh(new THREE.PlaneGeometry(1.12, bedLen).rotateX(-Math.PI / 2), bedMat));
+    bedMesh.position.set(0, bedY, -1.1);
+    sunken.add(leftOcc, rightOcc, endOcc, endWall, leftWall, rightWall, bedMesh);
     group.add(sunken);
+
+    // Horizontal land depth-only occluder (y = -0.01, transparent renderOrder -10: runs AFTER flat ground -20..-11
+    // so zero z-fighting, and BEFORE banks -9 / drain walls & bed -8 / drain-water -6 so NOTHING underground ever
+    // bleeds through the grass, dirt, or brick footpath from any camera angle!)
+    const landOccMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, side: THREE.FrontSide });
+    const rimZ = (lx: number) => -8.09 - 0.02637 * lx; // exact Lal Komol north rim line in drain-local (lx, lz)
+    const occPos: number[] = [], occIdx: number[] = [];
+    const pushLandQuad = (x0: number, x1: number, z0a: number, z0b: number, z1: number) => {
+      const b = occPos.length / 3;
+      occPos.push(x0, -0.01, z0a, x0, -0.01, z1, x1, -0.01, z1, x1, -0.01, z0b);
+      occIdx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    };
+    const occFarZ = zEnd + 20;
+    pushLandQuad(0.56, 32, rimZ(0.56), rimZ(32), occFarZ);     // west land apron (brick road + grass)
+    pushLandQuad(-32, -0.56, rimZ(-32), rimZ(-0.56), occFarZ); // east land apron (grass + TSC side)
+    pushLandQuad(-0.56, 0.56, zEnd, zEnd, occFarZ);            // north land apron behind closed drain end
+    const landOccGeo = new THREE.BufferGeometry();
+    landOccGeo.setAttribute('position', new THREE.Float32BufferAttribute(occPos, 3));
+    landOccGeo.setIndex(occIdx);
+    const landOcc = new THREE.Mesh(landOccGeo, landOccMat);
+    landOcc.position.set(ox, 0, oz);
+    landOcc.rotation.y = a;
+    landOcc.renderOrder = -10;
+    group.add(landOcc);
 
     // Flat GPU-animated flowing drain water at the EXACT Lal Komol pond water level (WATER_Y = -1.15) with identical pond shader & planar reflection!
     const wLen = zEnd - zPondTip, wCenterZ = (zEnd + zPondTip) / 2;

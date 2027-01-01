@@ -441,8 +441,15 @@ function buildPonds(map: GameMap, aniso: number): { basin: THREE.Mesh; banks: TH
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBasinW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vBasinW;\nfloat wet;')
-      // Mud just above the water is wet: darker and shinier, with an uneven upper edge.
+      // Cut a clean channel through the sloped pond bank where the Paris Road concrete drain empties into Lal Komol pond,
+      // and darken wet mud just above the water.
       .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec2 dp = vBasinW.xz - vec2(-242.15, 18.36);
+          float dlx = dp.x * (-0.9865) - dp.y * 0.1637;
+          float dlz = dp.x * 0.1637 + dp.y * (-0.9865);
+          if (abs(dlx) < 0.56 && dlz > -9.8 && dlz < -7.8 && vBasinW.y > -1.48) discard;
+        }
         float soak = 0.2 + 0.05 * sin(vBasinW.x * 1.9 + sin(vBasinW.z * 2.3)) + 0.04 * sin(vBasinW.z * 3.7 + vBasinW.x * 2.9) + 0.025 * sin((vBasinW.x - vBasinW.z) * 9.0);
         wet = 1.0 - smoothstep(soak * 0.55, soak * 1.35, vBasinW.y - (${WATER_Y.toFixed(2)}));
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.34, 0.33, 0.36), wet);`)

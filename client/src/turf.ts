@@ -46,9 +46,9 @@ function groundPlan(map: GameMap, scene: THREE.Scene, shapes: Map<string, RoadSh
   for (const r of map.roads) { if (shapes.has(r.id)) continue; bare.beginPath(); r.points.forEach(([x, z], i) => (i ? bare.lineTo(x, z) : bare.moveTo(x, z))); bare.lineWidth = r.width + (r.width > 3 ? 2.8 : 1.9); bare.stroke(); }
   // Open concrete drain (Lal Komol pond -> behind Shaheed Minar): keep 3D grass out of the trench & curbs
   {
-    const ox = -240.52, oz = 18.36, sx = 0.1637, cz = -0.9865;
+    const ox = -242.15, oz = 18.36, sx = 0.1637, cz = -0.9865;
     const at = (u: number, s: number): Pt => [ox + sx * s + cz * u, oz + cz * s - sx * u];
-    cut([[at(-0.82, -9.6), at(0.82, -9.6), at(0.82, 124.5), at(-0.82, 124.5)]], 0.35);
+    cut([[at(-0.82, -9.6), at(0.82, -9.6), at(0.82, 113.0), at(-0.82, 113.0)]], 0.35);
   }
   // Slabs, steps and paths that were built flat on the ground
   const at = [0, 1, 2].map(() => new THREE.Vector3());
@@ -104,7 +104,7 @@ function growth(): THREE.DataTexture {
     data.set([white[k] ** 2.4 * 255, thick[k] * 255, slope(at(x + 3, y), at(x - 3, y)), slope(at(x, y + 3), at(x, y - 3))], k * 4);
   }
   const t = new THREE.DataTexture(data, SIZE, SIZE);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   return t;
 }
 
@@ -119,7 +119,7 @@ export class Turf {
   private me = { value: new THREE.Vector2() };
 
   constructor(scene: THREE.Scene, map: GameMap, world: CollisionWorld, phone: boolean) {
-    const n = phone ? 88 : 136, finest = phone ? 0.07 : 0.05, count = 4, reach = (finest * 2 ** (count - 1) * n) / 2;
+    const n = phone ? 88 : 128, finest = phone ? 0.09 : 0.08, count = phone ? 4 : 5, reach = (finest * 2 ** (count - 1) * n) / 2;
     const { minX, maxX, minZ, maxZ } = map.bounds, plan = { value: groundPlan(map, scene, world.roads) }, grown = { value: growth() }, material = grassGround();
     material.bumpMap = null; // the blades are real here
     const before = material.onBeforeCompile;
@@ -133,36 +133,34 @@ export class Turf {
         .replace('#include <beginnormal_vertex>', `
           float cellSize = modelMatrix[0].x; vec2 at = position.xz * cellSize + modelMatrix[3].xz;
           vec4 ground = texture2D(plan, (at - vec2(${minX.toFixed(1)}, ${minZ.toFixed(1)})) / vec2(${(maxX - minX).toFixed(1)}, ${(maxZ - minZ).toFixed(1)}));
-          vec4 seed = texture2D(grown, (floor(at / ${finest.toFixed(4)} + 0.5) + 0.5) / ${SIZE}.0);
+          vec4 clump = texture2D(grown, at / ${(finest * SIZE).toFixed(4)});
           float away = distance(at, me);
-          float grow = smoothstep(0.55, 0.95, ground.a) * (1.0 - smoothstep(${(reach * 0.5).toFixed(1)}, ${(reach * 0.95).toFixed(1)}, away));
-          float tip = seed.r * mix(1.0, 0.42, smoothstep(1.0, ${(finest * n * 0.45).toFixed(2)}, away)), thick = seed.g;
-          float tall = (0.006 + thick * 0.03 + tip * (0.075 + 0.2 * thick * thick)) * grow;
-          vec2 lean = (vec2(fract(seed.r * 57.0), fract(seed.r * 131.0)) - 0.5) * min(cellSize, 0.12) + tip * vec2(0.035, 0.02);
-          lean += tip * 0.03 * vec2(sin(wind * 1.4 + at.x * 0.5 + at.y * 0.3), cos(wind * 1.1 + at.y * 0.45));
+          float grow = smoothstep(0.55, 0.95, ground.a) * (1.0 - smoothstep(${(reach * 0.52).toFixed(1)}, ${(reach * 0.96).toFixed(1)}, away));
+          // Smooth, low-contrast lawn height that blends invisibly from 0m to 80m+ with zero circular ring around the player
+          float tip = clump.r * (1.0 - smoothstep(14.0, 40.0, away)), thick = clump.g;
+          float tall = (0.012 + thick * 0.055 + tip * 0.055) * grow;
+          vec2 lean = (vec2(fract(clump.r * 57.0), fract(clump.r * 131.0)) - 0.5) * min(cellSize, 0.08) * tip;
+          lean += (tip * 0.02 + thick * 0.02) * vec2(sin(wind * 1.4 + at.x * 0.45 + at.y * 0.3), cos(wind * 1.1 + at.y * 0.4));
           lean *= grow;
-          vec3 objectNormal = normalize(vec3(-(seed.b - 0.5) * 1.1 - lean.x * 3.0, 1.0, -(seed.a - 0.5) * 1.1 - lean.y * 3.0) * vec3(grow, 1.0, grow));
-          vTurf = ground.rgb; vBlade = vec3(seed.r, thick, grow); vField = vec4(at + lean, tall, away); // the colour does not depend on the distance`)
+          vec3 objectNormal = normalize(vec3(-(clump.b - 0.5) * 0.85 - lean.x * 2.2, 1.0, -(clump.a - 0.5) * 0.85 - lean.y * 2.2) * vec3(grow, 1.0, grow));
+          vTurf = ground.rgb; vBlade = vec3(tip, thick, grow); vField = vec4(at + lean, tall, away);`)
         .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x + lean.x / cellSize, tall / cellSize, position.z + lean.y / cellSize);')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (mapTransform * vec3(position.xz * modelMatrix[0].x + modelMatrix[3].xz, 1.0)).xy;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vTurf; varying vec3 vBlade; varying vec4 vField;')
-        .replace('#include <map_fragment>', `if (vBlade.z < 0.04) discard;
-          // Close by, the triangles are cut into thin blades: the higher up, the fewer are left
-          if (vField.w < 7.0) {
-            vec2 c = floor(vField.xy * vec2(95.0, 60.0)); vec3 q = fract(vec3(c.xyx) * 0.1031); q += dot(q, q.yzx + 33.33);
-            if (vField.z > 0.022 + 0.15 * fract((q.x + q.y) * q.z) + 0.03 * vField.w * smoothstep(2.0, 7.0, vField.w)) discard;
-          }
+        .replace('#include <common>', '#include <common>\nuniform sampler2D plan;\nvarying vec3 vTurf; varying vec3 vBlade; varying vec4 vField;')
+        .replace('#include <map_fragment>', `float planAlpha = smoothstep(0.55, 0.95, texture2D(plan, (vField.xy - vec2(${minX.toFixed(1)}, ${minZ.toFixed(1)})) / vec2(${(maxX - minX).toFixed(1)}, ${(maxZ - minZ).toFixed(1)})).a);
+          if (planAlpha < 0.04 || vBlade.z < 0.04) discard;
           diffuseColor.rgb = vTurf;
           #include <map_fragment>`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-          // Dark and damp at the roots, light at the tips; here and there dry or lush, and thin blades drawn between the real ones
-          float full = smoothstep(0.04, 0.6, vBlade.z);
-          float dry = smoothstep(0.35, 0.8, texture2D(map, vField.xy * 0.013).g * 1.3 - 0.45 + vBlade.x * 0.35);
-          float blades = texture2D(map, vec2(vField.x * 1.1 + vField.y * 0.25, vField.y * 0.42)).g;
-          float lift = clamp(vBlade.x * 1.25 + vBlade.y * 0.3, 0.0, 1.0);
-          vec3 leaf = diffuseColor.rgb * mix(vec3(0.62, 0.70, 0.52), vec3(1.34, 1.30, 0.92), lift) * (0.66 + 0.5 * blades);
-          leaf = mix(leaf, leaf * vec3(1.22, 1.04, 0.70), dry * 0.45);
+          // World-space blade texture & tone calibrated to average 1.0x brightness so turf matches the painted ground seamlessly at every distance
+          float full = smoothstep(0.04, 0.55, vBlade.z * planAlpha);
+          float dry = smoothstep(0.40, 0.82, texture2D(map, vField.xy * 0.013).g * 1.25 - 0.40);
+          float blades = texture2D(map, vec2(vField.x * 1.15 + vField.y * 0.28, vField.y * 0.48)).g;
+          float micro = texture2D(map, vField.xy * 2.4).g;
+          float lift = clamp(vBlade.x * 0.35 + vBlade.y * 0.35 + micro * 0.4, 0.0, 1.0);
+          vec3 leaf = diffuseColor.rgb * mix(vec3(0.86, 0.90, 0.80), vec3(1.14, 1.12, 0.96), lift) * (0.88 + 0.24 * blades);
+          leaf = mix(leaf, leaf * vec3(1.14, 1.02, 0.78), dry * 0.35);
           diffuseColor.rgb = mix(diffuseColor.rgb, leaf, full);`);
     };
     material.customProgramCacheKey = () => 'turf';

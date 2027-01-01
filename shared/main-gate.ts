@@ -7,9 +7,9 @@ export const GATE = {
   column: { x0: -0.35, x1: 0.35, z0: -0.35, z1: 0.35, height: 6.9 },
   post: { x0: -0.55, x1: 0.55, z0: 0.35, z1: 1.05, height: 3.4 },      // "Main Gate", on the side of the highway
   tower: { x0: 7.3, x1: 8.2, z0: -1.4, z1: 1.4, height: 9.4 },
-  room: { x0: 8.7, x1: 10.7, z0: -1.4, z1: 0.35, height: 3 },      // of the guard
+  room: { x0: 8.6, x1: 11.4, z0: -2.2, z1: -0.15, height: 2.38 },      // guard room tucked behind east wing wall (window opens through panel #2)
   beam: { x0: -9.4, x1: 9.5, z0: -2.1, z1: 2.6, y0: 6.9, y1: 8.05 },
-  wall: { depth: 0.35, height: 2.05 },
+  wall: { depth: 0.35, height: 2.38 },
   leafHeight: 3.4,
 };
 
@@ -58,7 +58,7 @@ export function mainGateObstacles(map: GameMap): { ring: Pt[]; height: number }[
   };
   return [
     ...[block, column, post, tower, room].map((b) => box(b.x0, b.x1, b.z0, b.z1, b.height)),
-    ...MAIN_GATE_WINGS.map((w) => wing(gateToWorld(pose, w.side === 'west' ? block.x0 : room.x1, 0), w.end)),
+    ...MAIN_GATE_WINGS.map((w) => wing(gateToWorld(pose, w.side === 'west' ? block.x0 : tower.x1, 0), w.end)),
     ...LEAVES.map((l) => (l.dir ? box(Math.min(l.x, l.x + l.dir * l.length), Math.max(l.x, l.x + l.dir * l.length), -0.04, 0.04, 0) : box(l.x - 0.04, l.x + 0.04, -l.length, 0, 0))), // height 0: see-through for the camera
   ];
 }
