@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FLOOR_HEIGHT, PARAPET, type GameMap, type Pt } from '../../shared/map.ts';
-import { getGatePbrKit } from './pbr.ts';
+import { getGatePbrKit, polished } from './pbr.ts';
 import { clock } from './sky.ts';
 import { canvasTexture, pstuLogoTexture } from './textures.ts';
 
@@ -326,11 +326,11 @@ export function createAdminBuilding(map: GameMap, maxAnisotropy: number): THREE.
   silverTrim.box(-4.52, 4.52, 3.16, 3.24, -0.12, 5.62, pm, 2, 2);
   silverTrim.box(-4.52, 4.52, 3.66, 3.76, -0.12, 5.62, pm, 2, 2);
   silverTrim.box(-4.52, 4.52, 4.24, 4.32, -0.12, 5.62, pm, 2, 2);
-  // Dark recessed soffit under canopy + 6 glowing warm LED downlights
-  darkMetal.box(-4.1, 4.1, 3.18, 3.22, 0.2, 5.2, pm, 2, 2);
+  // Dark recessed matte soffit covering the full underside of the canopy (below y=3.16 so the underside never glows!)
+  darkMetal.box(-4.44, 4.44, 3.145, 3.17, -0.08, 5.54, pm, 2, 2);
   for (const u of [-2.6, 0, 2.6]) {
     for (const v of [1.8, 4.0]) {
-      lights.add(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 12).translate(u, 3.17, v), pm);
+      lights.add(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 12).translate(u, 3.14, v), pm);
     }
   }
 
@@ -456,10 +456,72 @@ export function createAdminBuilding(map: GameMap, maxAnisotropy: number): THREE.
   addBatch(charcoal, kit.charcoalBrick);
   addBatch(plaster, kit.plasterWhite);
   addBatch(granite, kit.granite);
-  const metal = (color: number, metalness: number, roughness: number, envMapIntensity: number) => new THREE.MeshStandardMaterial({ color, metalness, roughness, envMap: kit.gold.envMap, envMapIntensity });
-  addBatch(silver, metal(0x8d949b, 0.62, 0.32, 1.1)); // not all metal: at night there is little to mirror and it would turn black
-  addBatch(silverTrim, metal(0xc2c8ce, 0.6, 0.22, 1.2));
-  addBatch(black, metal(0x17181b, 0.3, 0.22, 0.8));
+  // Uniform bright mirror-glossy golden ACP cladding (single uniform gold color with crisp panel seams)
+  const acpTex = canvasTexture(256, 256, (g) => {
+    g.fillStyle = '#f6df7c';
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#8a723066';
+    for (let i = 0; i < 4; i++) g.fillRect(i * 64, 0, 1.5, 256);
+    g.fillRect(0, 127, 256, 1.5);
+  });
+  acpTex.wrapS = acpTex.wrapT = THREE.RepeatWrapping;
+
+  // Balanced equirectangular reflection map: bright sky above, warm horizon for vertical faces, shaded ground below (so undersides stay shaded!)
+  const goldEnv = canvasTexture(512, 256, (g) => {
+    const grad = g.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.00, '#f5efc8');
+    grad.addColorStop(0.34, '#eee4b6');
+    grad.addColorStop(0.49, '#fff9df');
+    grad.addColorStop(0.55, '#b8a268');
+    grad.addColorStop(0.75, '#725d38');
+    grad.addColorStop(1.00, '#3a2e1c');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 6; i++) {
+      const sx = i * 88 + 30, sy = 88 + (i % 2) * 18;
+      const f = g.createRadialGradient(sx, sy, 4, sx, sy, 48);
+      f.addColorStop(0, '#fffce8');
+      f.addColorStop(0.45, '#f5e4a477');
+      f.addColorStop(1, '#f5e4a400');
+      g.fillStyle = f;
+      g.fillRect(sx - 48, sy - 48, 96, 96);
+    }
+  });
+  goldEnv.mapping = THREE.EquirectangularReflectionMapping;
+
+  // Uniform flat normal map with only subtle crisp bevel at the panel seam lines (zero alternating stripes!)
+  const acpNormal = canvasTexture(256, 256, (g) => {
+    g.fillStyle = '#8080ff';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 4; i++) {
+      const x = i * 64;
+      g.fillStyle = '#6880ff'; g.fillRect(x, 0, 1.5, 256);
+      g.fillStyle = '#9880ff'; g.fillRect(x + 1.5, 0, 1.5, 256);
+    }
+  });
+  acpNormal.wrapS = acpNormal.wrapT = THREE.RepeatWrapping;
+
+  const shinyGold = (roughness: number, envMapIntensity: number) => {
+    const m = new THREE.MeshPhysicalMaterial({
+      map: acpTex,
+      normalMap: acpNormal,
+      normalScale: new THREE.Vector2(0.10, 0.10),
+      color: 0xf0d678,
+      metalness: 0.86,
+      roughness,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.08,
+      envMap: goldEnv,
+      envMapIntensity,
+    });
+    m.userData.noAutoNoise = true;
+    polished.push({ material: m, day: roughness, shine: envMapIntensity });
+    return m;
+  };
+  const goldMat = shinyGold(0.10, 1.55);
+  addBatch(silver, goldMat);
+  addBatch(silverTrim, goldMat);
+  addBatch(black, goldMat);
   addBatch(goldTrim, kit.goldTrim);
   addBatch(glass, kit.glass, false);
   addBatch(darkMetal, kit.darkMetal);

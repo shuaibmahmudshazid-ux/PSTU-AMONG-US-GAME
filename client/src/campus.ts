@@ -67,7 +67,7 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
       const SX = 2.0, SY = 1.45, SZ = 1.75;
       const green = 0x126939, seatTop = 0x167842, maroon = 0x7d1f22, ochre = 0xc99a32, base = 0x828780;
       const b = (x: [number, number], y: [number, number], z: [number, number], col: number) =>
-        p.box([x[0] * SX, x[1] * SX], [y[0] * SY, y[1] * SY], [z[0] * SZ, z[1] * SZ], col);
+        p.bevelBox([x[0] * SX, x[1] * SX], [y[0] * SY, y[1] * SY], [z[0] * SZ, z[1] * SZ], col, 0.028);
       b([-0.86, 0.86], [0, 0.36], [-0.22, 0.22], base); // solid concrete plinth
       b([-0.98, 0.98], [0.36, 0.46], [-0.31, 0.30], green); // green concrete seat slab
       b([-0.93, 0.93], [0.46, 0.475], [-0.20, 0.26], seatTop); // green top seating surface
@@ -85,12 +85,12 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
     }
     if (style === 'pstu-flat') { // Backless concrete sitting bench along the Paris Road / Lal Komol pond bank
       const green = 0x126939, seatTop = 0x167842, base = 0x828780;
-      p.box([-1.60, 1.60], [0, 0.52], [-0.32, 0.32], base); // solid concrete plinth
-      p.box([-1.80, 1.80], [0.52, 0.67], [-0.43, 0.43], green); // green concrete seat slab
+      p.bevelBox([-1.60, 1.60], [0, 0.52], [-0.32, 0.32], base, 0.025); // solid concrete plinth
+      p.bevelBox([-1.80, 1.80], [0.52, 0.67], [-0.43, 0.43], green, 0.028); // green concrete seat slab
       p.box([-1.72, 1.72], [0.67, 0.69], [-0.37, 0.37], seatTop); // green top seating surface
       continue;
     }
-    if (style === 'red') { p.box([-0.9, 0.9], [0.38, 0.48], [-0.25, 0.25], 0xb0432f); for (const x of [-0.65, 0.65]) p.box([x - 0.1, x + 0.1], [0, 0.38], [-0.2, 0.2], 0xd9d4c8); continue; }
+    if (style === 'red') { p.bevelBox([-0.9, 0.9], [0.38, 0.48], [-0.25, 0.25], 0xb0432f, 0.02); for (const x of [-0.65, 0.65]) p.bevelBox([x - 0.1, x + 0.1], [0, 0.38], [-0.2, 0.2], 0xd9d4c8, 0.015); continue; }
     const seat = style === 'green' ? 0x1f8a4c : 0x55595c, back = style === 'green' ? 0xc8382b : 0x55595c;
     for (const z of [-0.18, 0, 0.18]) p.box([-0.9, 0.9], [0.42, 0.47], [z - 0.07, z + 0.07], seat);
     for (const y of [0.62, 0.82]) p.box([-0.9, 0.9], [y, y + 0.12], [-0.3, -0.25], back);
@@ -108,11 +108,13 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
     for (const x of [-3.65, 3.65]) { p.box([x - 0.06, x + 0.06], [0, 2.44], [-0.06, 0.06], 0xffffff); p.rod([x, 2.4, 0], [x, 0, -1.6], 0.03, 0xe6e6e6, 4); }
     p.box([-3.71, 3.71], [2.38, 2.5], [-0.06, 0.06], 0xffffff);
   }
+  const easyGlass = new Painter();
   EASYBIKES.forEach(({ at, a }, i) => { // detailed Bangladeshi battery auto-rickshaws (+z is front)
     const body = [0x1c6e42, 0x1c6e42, 0x9e2624, 0x1c6e42, 0x1e5399, 0x1c6e42][i % 6];
     const bodyDark = [0x145230, 0x145230, 0x761b19, 0x145230, 0x153d73, 0x145230][i % 6];
-    const seat = 0xa85a3a, seatDark = 0x7a3d24, chrome = 0xd6dce0, canopy = 0x24272a, trim = 0xa5c28a, tire = 0x1c1e20, rim = 0xbac0c4, glass = 0xb8d4dc;
+    const seat = 0xa85a3a, seatDark = 0x7a3d24, chrome = 0xd6dce0, canopy = 0x24272a, trim = 0xa5c28a, tire = 0x1c1e20, rim = 0xbac0c4;
     p.at(at[0], at[1], a);
+    easyGlass.at(at[0], at[1], a);
 
     // 1. Chassis floorboard, front step & battery boxes
     p.box([-0.54, 0.54], [0.24, 0.30], [-1.18, 0.68], 0x2a2e30); // dark checkered floor
@@ -140,11 +142,11 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
       p.ball(s * 0.55, 1.66, 0.72, 0.035, chrome);
       p.box([s * 0.57 - 0.02, s * 0.57 + 0.02], [1.34, 1.48], [0.68, 0.74], 0x202426);
     }
-    // Tilted windshield panes + black wiper
+    // Tilted shiny glass windshield panes + black wiper
     for (let k = 0; k < 3; k++) {
       const [z0, y0] = arch[k], [z1, y1] = arch[k + 1];
-      p.quad([-0.45, y0, z0], [0.45, y0, z0], [0.45, y1, z1], [-0.45, y1, z1], glass);
-      p.quad([0.45, y0, z0], [-0.45, y0, z0], [-0.45, y1, z1], [0.45, y1, z1], glass);
+      easyGlass.quad([-0.45, y0, z0], [0.45, y0, z0], [0.45, y1, z1], [-0.45, y1, z1], 0xffffff);
+      easyGlass.quad([0.45, y0, z0], [-0.45, y0, z0], [-0.45, y1, z1], [0.45, y1, z1], 0xffffff);
     }
     p.rod([0, 1.56, 0.76], [0.18, 1.12, 1.05], 0.014, 0x121416, 4); // windshield wiper
     p.rod([-0.48, 1.82, 0.22], [0.48, 1.82, 0.22], 0.032, body, 6); // top windshield header
@@ -168,7 +170,7 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
     p.box([-0.58, 0.58], [1.74, 1.78], [-1.33, 0.25], trim); // pale piping trim along canopy edge
     // Rear black canvas enclosure + side curtains
     p.box([-0.57, 0.57], [0.76, 1.78], [-1.32, -1.25], canopy);
-    p.box([-0.26, 0.26], [1.28, 1.56], [-1.33, -1.24], glass); // rear window
+    easyGlass.box([-0.26, 0.26], [1.28, 1.56], [-1.33, -1.24], 0xffffff); // rear shiny glass window
     for (const s of [-1, 1]) {
       const sx0 = s < 0 ? -0.57 : 0.51, sx1 = s < 0 ? -0.51 : 0.57;
       p.box([sx0, sx1], [0.76, 1.78], [-1.30, -0.82], canopy); // rear side curtains
@@ -204,14 +206,16 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
       p.add(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 8).rotateZ(Math.PI / 2).translate(x, 0.28, z), 0x2c3034);
     }
   });
+  group.add(new THREE.Mesh(easyGlass.mesh().geometry, getGatePbrKit().glass));
 
   { // "অবদান চিহ্ন" (Obodan Chinho) memorial by First Gate: exact 1:1 PBR replica of the real monument
-    const { at, radius, a } = MEMORIAL;
+    const { at, radius, scale, a } = MEMORIAL;
     const kit = getGatePbrKit();
     const envMap = campusEnvMap();
     const obodan = new THREE.Group();
     obodan.position.set(at[0], 0, at[1]);
     obodan.rotation.y = a; // +z faces University Road / First Gate
+    obodan.scale.setScalar(scale);
 
     // 1. Diagonal herringbone terracotta brick tile texture (outer & inner curved bench walls + steps)
     const diagBrickTex = canvasTexture(256, 256, (g) => {
@@ -462,8 +466,12 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
     );
     obodan.add(steleFace, steleLogo);
 
-    // 6. Iconic campus speed-limit sign ("সর্বোচ্চ গতিসীমা ১৫ কিঃমিঃ") standing right beside the monument (Photo 1 detail!)
-    const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.55, 8).translate(3.45, 0.775, 0.9), kit.steel);
+    // 6. Iconic campus speed-limit sign ("সর্বোচ্চ গতিসীমা ১৫ কিঃমিঃ") standing right beside the monument (kept at real-world scale)
+    const signGroup = new THREE.Group();
+    signGroup.position.set(at[0], 0, at[1]);
+    signGroup.rotation.y = a;
+    const sx = 3.45 * scale, sz = 0.9 * scale;
+    const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.55, 8).translate(sx, 0.775, sz), kit.steel);
     const speedTex = canvasTexture(256, 220, (g) => {
       g.fillStyle = '#f6f5f0'; g.fillRect(0, 0, 256, 220);
       g.strokeStyle = '#c83428'; g.lineWidth = 14;
@@ -477,12 +485,12 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
       g.fillText('কিঃমিঃ', 128, 164);
     });
     const speedSign = new THREE.Mesh(
-      new THREE.BoxGeometry(0.76, 0.64, 0.035).translate(3.45, 1.68, 0.9),
+      new THREE.BoxGeometry(0.76, 0.64, 0.035).translate(sx, 1.68, sz),
       new THREE.MeshStandardMaterial({ map: speedTex, roughness: 0.35, metalness: 0.1, envMap }),
     );
-    obodan.add(signPole, speedSign);
+    signGroup.add(signPole, speedSign);
 
-    group.add(obodan);
+    group.add(obodan, signGroup);
   }
   const bushes = new BushBatch();
   { // Oval flower bed in the garden of Sher e Bangla Hall
@@ -508,7 +516,6 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
   const croton = [0x5f7a2a, 0x8a7a2a, 0xb08a2c, 0x4c6f2c, 0x9a4a2a];
   hedge([-181, 26.7], [-112, 34.2], croton, 0.65); hedge([-90, 36.2], [-52, 40], croton, 0.65); // garden edge north of Nil Komol
   for (const x of [507.6, 514.4]) hedge([x, -20], [x, -62], [0x7a3358, 0x8a3f64, 0x5f2a48], 0.42); // purple hedges, Keramat Ali Hall
-  hedge([-318, -108.4], [-246, -97.2], [0x4f8a38, 0x5c9640], 0.35);
   const bushMesh = bushes.mesh();
   if (bushMesh) group.add(bushMesh);
 
@@ -527,14 +534,17 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
     // Above-ground weathered dark-grey concrete curb rims (y = 0..0.14)
     for (const s of [-1, 1]) p.box([s * 0.56, s * 0.76], [0, 0.14], [zMouth, zEnd], 0x4b4f4c);
     // Two precast grey cement culvert slabs covering the drain across Paris Road (south half + north half with expansion seam)
+    p.box([-0.84, 0.84], [0.05, 0.135], [-4.58, -4.48], 0x5e615d); // recessed joint filler so water doesn't peek through the seam
     for (const [s0, s1] of [[-6.65, -4.58], [-4.48, -2.40]]) {
-      p.box([-0.84, 0.84], [0.06, 0.15], [s0, s1], 0x9b9e99); // main cement slab
-      p.box([-0.80, 0.80], [0.15, 0.165], [s0 + 0.04, s1 - 0.04], 0xb2b5af); // worn concrete top cap
+      p.bevelBox([-0.84, 0.84], [0.06, 0.15], [s0, s1], 0x9b9e99, 0.02); // main cement slab
+      p.bevelBox([-0.80, 0.80], [0.15, 0.165], [s0 + 0.04, s1 - 0.04], 0xb2b5af, 0.008); // worn concrete top cap
     }
 
     // Sunken interior concrete walls & bed below y = 0 (strictly inward-facing FrontSide + afterGround so nothing bleeds through the grass!)
     const wallH = -bedY, innerMat = new THREE.MeshStandardMaterial({ color: 0x383d39, roughness: 0.92, metalness: 0.02, side: THREE.FrontSide });
     const bedMat = new THREE.MeshStandardMaterial({ color: 0x1b231d, roughness: 0.95, metalness: 0.0, side: THREE.FrontSide });
+    // Outward-facing depth-only occluder walls (opaque pass, renderOrder -16): blocks the buried drain interior & water from showing through the ground outside!
+    const occluderMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, side: THREE.FrontSide });
     const sunken = new THREE.Group();
     sunken.position.set(ox + Math.sin(a) * drainMidZ, 0, oz + Math.cos(a) * drainMidZ);
     sunken.rotation.y = a;
@@ -544,10 +554,17 @@ export function createCampusDetails(roads: Map<string, RoadShape>): THREE.Group 
     leftWall.position.set(-0.56, bedY / 2, 0); leftWall.rotation.y = Math.PI / 2;
     const rightWall = afterGround(new THREE.Mesh(wallGeo, innerMat));
     rightWall.position.set(0.56, bedY / 2, 0); rightWall.rotation.y = -Math.PI / 2;
+    // Outward depth occluders on the outside of the left wall (-X), right wall (+X), and north end cap (+Z)
+    const leftOcc = new THREE.Mesh(wallGeo, occluderMat);
+    leftOcc.position.set(-0.56, bedY / 2, 0); leftOcc.rotation.y = -Math.PI / 2; leftOcc.renderOrder = -16;
+    const rightOcc = new THREE.Mesh(wallGeo, occluderMat);
+    rightOcc.position.set(0.56, bedY / 2, 0); rightOcc.rotation.y = Math.PI / 2; rightOcc.renderOrder = -16;
+    const endOcc = new THREE.Mesh(new THREE.PlaneGeometry(1.12, wallH), occluderMat);
+    endOcc.position.set(0, bedY / 2, drainLen / 2); endOcc.renderOrder = -16;
     // Submerged drain bed (y = bedY, faces +Y upward)
     const bedMesh = afterGround(new THREE.Mesh(new THREE.PlaneGeometry(1.12, drainLen).rotateX(-Math.PI / 2), bedMat));
     bedMesh.position.y = bedY;
-    sunken.add(leftWall, rightWall, bedMesh);
+    sunken.add(leftOcc, rightOcc, endOcc, leftWall, rightWall, bedMesh);
     group.add(sunken);
 
     // Flat GPU-animated flowing drain water at the EXACT Lal Komol pond water level (WATER_Y = -1.15) with identical pond shader & planar reflection!

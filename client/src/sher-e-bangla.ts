@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { canvasTexture } from './textures.ts';
 import { campusEnvMap, getGatePbrKit, makeFacadePbrMaterial } from './pbr.ts';
 
-const WHITE = 0xf0f1f0, CONCRETE = 0xdce0e2, BRICK_HEX = 0xa84b30, DARK_WIN = 0x263238;
+const WHITE = 0xf0f1f0, CONCRETE = 0xdce0e2, BRICK_HEX = 0xa84b30;
 const BANGLA = '"Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", sans-serif';
 
 /** Recessed corridor bay with signature terracotta-red perforated brick jali railing (from night/day photos). */
@@ -179,8 +179,12 @@ export function createSherEBanglaHall(): THREE.Group {
   textured(bricks, [-13.0, 13.0], [4.15, 4.95], [13.9, 14.22], 1.2, 0.72);
   solid([-13.2, 13.2], [4.95, 5.15], [13.8, 14.3], WHITE);
   for (let x = -11.5; x <= 11.5; x += 4.6) solid([x - 0.35, x + 0.35], [0, 3.6], [13.3, 14.0], WHITE);
-  // Central entrance glass doorway
-  solid([-3.4, 3.4], [0, 3.4], [5.8, 6.2], DARK_WIN);
+  // Central entrance shiny glass doorway
+  const entryGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(6.8, 3.4, 0.4).translate(0, 1.7, 6.0),
+    getGatePbrKit().glass,
+  );
+  group.add(entryGlass);
   solid([-3.6, 3.6], [3.3, 3.6], [5.8, 6.4], WHITE);
 
   // Subtle plinth base around entire footprint

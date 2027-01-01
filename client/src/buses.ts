@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BUSES } from '../../shared/campus-props.ts';
 import { Painter } from './paint.ts';
 import { canvasTexture, pstuLogoTexture } from './textures.ts';
-import { campusEnvMap } from './pbr.ts';
+import { campusEnvMap, fbm2D, getGlassSurfaceMaps } from './pbr.ts';
 
 const BLUE = 0x1273c4, BLUE_DARK = 0x0d5999, WHITE = 0xf2f4f6, BLACK = 0x1a1d20, RUBBER = 0x1e2022, RIM = 0xb8bec2, GLASS = 0x182128;
 const BANGLA = '"Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", sans-serif';
@@ -199,68 +199,345 @@ let sharedBusMats: {
   logoMat: THREE.MeshLambertMaterial;
   bodyGeo: THREE.BufferGeometry;
   bodyMat: THREE.Material;
+  rightGeo: THREE.BufferGeometry;
+  leftGeo: THREE.BufferGeometry;
+  frontGeo: THREE.BufferGeometry;
+  rearGeo: THREE.BufferGeometry;
   frontMats: THREE.MeshStandardMaterial[];
   rearMats: THREE.MeshStandardMaterial[];
 } | undefined;
 
+/**
+ * Evaluates a point on the sculpted non-boxy PSTU coach shell:
+ * - Subtle inward tumblehome above the beltline (roof is narrower than waist, eliminating the brick/box silhouette)
+ * - Sloped aerodynamic front windshield & gently curved nose
+ * - Smoothly rounded front/rear corners and domed roof crown
+ * - Slight rear & front overhang ground-clearance upsweep (matching photos/bus-stand/bus-stand.jpg)
+ */
+const BUS_W = 2.42, BUS_H = 3.06, BUS_L = 9.4, BUS_HW = BUS_W / 2, BUS_HL = BUS_L / 2;
+
+function busHalfWidth(y: number, z: number): number {
+  // Subtle tumblehome: widest around beltline (y = 1.45), gently tapering inward toward roof & lower skirt
+  const upperT = THREE.MathUtils.clamp((y - 1.45) / (BUS_H - 1.45), 0, 1);
+  const lowerT = THREE.MathUtils.clamp((1.05 - y) / 0.65, 0, 1);
+  let hw = BUS_HW - 0.085 * upperT * upperT - 0.035 * lowerT * lowerT;
+  // Rounded roof crown curve near top
+  if (y > BUS_H - 0.28) {
+    const rt = (y - (BUS_H - 0.28)) / 0.28;
+    hw -= 0.16 * (1 - Math.sqrt(Math.max(0, 1 - rt * rt)));
+  }
+  // Gently rounded front & rear corners in plan view
+  const endDist = BUS_HL - Math.abs(z);
+  if (endDist < 0.42) {
+    const et = (0.42 - endDist) / 0.42;
+    hw -= 0.13 * et * et;
+  }
+  return hw;
+}
+
+/** Evaluates exact front Z of the beveled extruded shell (+0.018m clearance) at height y. */
+function busFrontZ(y: number): number {
+  const bevel = 0.10;
+  if (y <= 1.48) {
+    // Lower nose quadratic curve from (BUS_HL - 0.16, 0.52) via (BUS_HL - 0.04, 0.96) to (BUS_HL - 0.04, 1.48)
+    const t = THREE.MathUtils.clamp((y - 0.52) / (1.48 - 0.52), 0, 1);
+    const omt = 1 - t;
+    const z = omt * omt * (BUS_HL - 0.16) + 2 * omt * t * (BUS_HL - 0.04) + t * t * (BUS_HL - 0.04);
+    return z + bevel + 0.018;
+  }
+  // Sloped windshield quadratic curve from (BUS_HL - 0.04, 1.48) via (BUS_HL - 0.16, 2.25) to (BUS_HL - 0.34, BUS_H - 0.22)
+  const t = THREE.MathUtils.clamp((y - 1.48) / (BUS_H - 0.22 - 1.48), 0, 1);
+  const omt = 1 - t;
+  const z = omt * omt * (BUS_HL - 0.04) + 2 * omt * t * (BUS_HL - 0.16) + t * t * (BUS_HL - 0.34);
+  return z + bevel + 0.018;
+}
+
+/** Evaluates exact rear Z of the beveled extruded shell (-0.018m clearance) at height y. */
+function busRearZ(y: number): number {
+  const bevel = 0.10;
+  if (y <= 1.15) {
+    const t = THREE.MathUtils.clamp((y - 0.58) / (1.15 - 0.58), 0, 1);
+    const omt = 1 - t;
+    const z = omt * omt * (-BUS_HL + 0.16) + 2 * omt * t * (-BUS_HL + 0.10) + t * t * (-BUS_HL + 0.08);
+    return z - bevel - 0.018;
+  }
+  const t = THREE.MathUtils.clamp((y - 1.15) / (BUS_H - 0.30 - 1.15), 0, 1);
+  const z = THREE.MathUtils.lerp(-BUS_HL + 0.08, -BUS_HL + 0.12, t);
+  return z - bevel - 0.018;
+}
+
+/** Flat inner half-width of the extruded shell at height y (matching the shell's tumblehome). */
+function busFlatHalfW(y: number): number {
+  const upperT = THREE.MathUtils.clamp((y - 1.45) / (BUS_H - 1.45), 0, 1);
+  return ((BUS_W - 0.30) / 2) * (1.0 - 0.065 * upperT * upperT);
+}
+
+function busBottomY(z: number): number {
+  // Realistic ground clearance upsweep at front & rear overhangs
+  const rearUp = THREE.MathUtils.clamp((-3.3 - z) / 1.4, 0, 1) * 0.14;
+  const frontUp = THREE.MathUtils.clamp((z - 3.0) / 1.7, 0, 1) * 0.08;
+  return 0.44 + rearUp + frontUp;
+}
+
+/** Builds a curved parametric surface grid conforming to the sculpted bus shell. */
+function makeSurfaceGrid(
+  uSegs: number,
+  vSegs: number,
+  evalPt: (u: number, v: number) => [number, number, number],
+  flipWinding = false,
+): THREE.BufferGeometry {
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= vSegs; j++) {
+    const v = j / vSegs;
+    for (let i = 0; i <= uSegs; i++) {
+      const u = i / uSegs;
+      const [x, y, z] = evalPt(u, v);
+      pos.push(x, y, z);
+      uv.push(u, v);
+    }
+  }
+  const stride = uSegs + 1;
+  for (let j = 0; j < vSegs; j++) {
+    for (let i = 0; i < uSegs; i++) {
+      const a = j * stride + i, b = a + 1, c = a + stride, d = c + 1;
+      if (flipWinding) idx.push(a, c, b, b, c, d);
+      else idx.push(a, b, c, b, d, c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Builds the curved, smooth-cornered coach roof + side/front/rear sculpted shell + 3D fenders, bumpers, mirrors & roof rack. */
+function buildSculptedBusBase(): THREE.Mesh {
+  const p = new Painter();
+
+  // 1. Sculpted rounded coach shell (lofted profile extruded with smooth rounded bevels!)
+  const profile = new THREE.Shape();
+  profile.moveTo(-BUS_HL + 0.16, 0.58);
+  profile.lineTo(-3.3, 0.44);
+  profile.lineTo(3.0, 0.44);
+  profile.lineTo(BUS_HL - 0.16, 0.52);
+  profile.quadraticCurveTo(BUS_HL - 0.04, 0.96, BUS_HL - 0.04, 1.48); // softly curved lower nose
+  profile.quadraticCurveTo(BUS_HL - 0.16, 2.25, BUS_HL - 0.34, BUS_H - 0.22); // aerodynamic sloped windshield
+  profile.quadraticCurveTo(BUS_HL - 0.42, BUS_H, BUS_HL - 0.72, BUS_H); // rounded front roof brow
+  profile.quadraticCurveTo(0, BUS_H + 0.06, -BUS_HL + 0.55, BUS_H); // gently arched dome roof
+  profile.quadraticCurveTo(-BUS_HL + 0.16, BUS_H, -BUS_HL + 0.12, BUS_H - 0.30); // rounded rear roof crown
+  profile.lineTo(-BUS_HL + 0.08, 1.15);
+  profile.quadraticCurveTo(-BUS_HL + 0.10, 0.72, -BUS_HL + 0.16, 0.58);
+  profile.closePath();
+
+  const innerW = BUS_W - 0.30;
+  const shellGeo = new THREE.ExtrudeGeometry(profile, {
+    depth: innerW,
+    bevelEnabled: true,
+    bevelThickness: 0.14,
+    bevelSize: 0.10,
+    bevelSegments: 4,
+    curveSegments: 10,
+  });
+  // ExtrudeGeometry extrudes in +Z; rotate so profile (x=Z, y=Y) lies in YZ and depth lies along X!
+  shellGeo.translate(0, 0, -innerW / 2);
+  shellGeo.rotateY(-Math.PI / 2);
+  // Apply subtle tumblehome so upper body gently tapers inward (kills the boxy look!)
+  const sp = shellGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < sp.count; i++) {
+    const x = sp.getX(i), y = sp.getY(i);
+    const upperT = THREE.MathUtils.clamp((y - 1.45) / (BUS_H - 1.45), 0, 1);
+    const scaleX = 1.0 - 0.065 * upperT * upperT;
+    sp.setX(i, x * scaleX);
+  }
+  shellGeo.computeVertexNormals();
+  // Paint lower half blue and upper half white directly on the sculpted shell vertices
+  const flatShell = shellGeo.index ? shellGeo.toNonIndexed() : shellGeo;
+  const fPos = flatShell.attributes.position;
+  const cBlue = new THREE.Color(BLUE), cWhite = new THREE.Color(WHITE);
+  const sCol: number[] = [];
+  for (let i = 0; i < fPos.count; i++) {
+    const c = fPos.getY(i) < 1.48 ? cBlue : cWhite;
+    sCol.push(c.r, c.g, c.b);
+  }
+  flatShell.setAttribute('color', new THREE.Float32BufferAttribute(sCol, 3));
+
+  // 2. Undercarriage chassis frame, axles & exhaust
+  p.box([-BUS_HW + 0.24, BUS_HW - 0.24], [0.30, 0.45], [-BUS_HL + 0.35, BUS_HL - 0.35], BLACK);
+  for (const z of [-2.64, 2.07]) p.rod([-BUS_HW + 0.25, 0.46, z], [BUS_HW - 0.25, 0.46, z], 0.075, BLACK, 6);
+  p.rod([-0.55, 0.36, -BUS_HL + 0.8], [-0.55, 0.36, -BUS_HL + 0.08], 0.045, 0x44494e, 6); // exhaust pipe
+
+  // 3. Sculpted wrap-around front & rear bumpers (beveled + rounded end caps)
+  p.bevelBox([-BUS_HW + 0.06, BUS_HW - 0.06], [0.38, 0.62], [BUS_HL - 0.14, BUS_HL + 0.09], BLUE_DARK, 0.045);
+  p.bevelBox([-BUS_HW + 0.10, BUS_HW - 0.10], [0.40, 0.60], [-BUS_HL - 0.06, -BUS_HL + 0.14], BLUE_DARK, 0.04);
+  for (const s of [-1, 1]) {
+    p.bevelBox([s * (BUS_HW - 0.06) - 0.06, s * (BUS_HW - 0.06) + 0.06], [0.39, 0.61], [BUS_HL - 0.42, BUS_HL + 0.04], BLUE_DARK, 0.035);
+    p.bevelBox([s * (BUS_HW - 0.06) - 0.06, s * (BUS_HW - 0.06) + 0.06], [0.41, 0.59], [-BUS_HL - 0.02, -BUS_HL + 0.36], BLUE_DARK, 0.035);
+  }
+
+  // 4. 3D curved wheel arch fender flares + deep multi-ring wheels
+  for (const wz of [-2.64, 2.07]) {
+    for (const s of [-1, 1]) {
+      const wx = s * (BUS_HW - 0.16);
+      p.add(new THREE.CylinderGeometry(0.49, 0.49, 0.34, 20).rotateZ(Math.PI / 2).translate(wx, 0.49, wz), RUBBER);
+      p.add(new THREE.CylinderGeometry(0.30, 0.30, 0.36, 16).rotateZ(Math.PI / 2).translate(wx, 0.49, wz), RIM);
+      p.add(new THREE.CylinderGeometry(0.13, 0.13, 0.385, 10).rotateZ(Math.PI / 2).translate(wx, 0.49, wz), BLACK);
+      // Curved 3D rubber fender arch rim over each wheel
+      const archX = s * (BUS_HW - 0.01);
+      for (let k = 0; k < 8; k++) {
+        const a0 = Math.PI * (k / 8), a1 = Math.PI * ((k + 1) / 8);
+        const r = 0.58;
+        p.rod(
+          [archX, 0.49 + Math.sin(a0) * r, wz + Math.cos(a0) * r],
+          [archX, 0.49 + Math.sin(a1) * r, wz + Math.cos(a1) * r],
+          0.038, BLACK, 6,
+        );
+      }
+    }
+  }
+
+  // 5. Classic PSTU bus black tubular roof luggage carrier + aerodynamic roof vents (visible in bus-stand.jpg!)
+  const rx = 0.82, ry0 = BUS_H + 0.04, ry1 = BUS_H + 0.24;
+  for (const s of [-1, 1]) {
+    p.rod([s * rx, ry1, -BUS_HL + 0.75], [s * rx, ry1, 1.35], 0.022, BLACK, 6);
+    for (let z = -BUS_HL + 0.75; z <= 1.36; z += 1.05) p.rod([s * rx, ry0, z], [s * rx, ry1, z], 0.018, BLACK, 5);
+  }
+  p.rod([-rx, ry1, -BUS_HL + 0.75], [rx, ry1, -BUS_HL + 0.75], 0.022, BLACK, 6);
+  p.rod([-rx, ry1, 1.35], [rx, ry1, 1.35], 0.022, BLACK, 6);
+  for (const z of [-1.4, 2.2]) p.bevelBox([-0.44, 0.44], [BUS_H + 0.03, BUS_H + 0.14], [z - 0.36, z + 0.36], 0xd9dfe4, 0.03);
+
+  // 6. Swept-forward curved bus side mirrors on dual tubular stalks
+  for (const s of [-1, 1]) {
+    const mx = s * (BUS_HW + 0.22);
+    p.rod([s * (BUS_HW - 0.10), BUS_H - 0.24, BUS_HL - 0.34], [mx, BUS_H - 0.18, BUS_HL + 0.14], 0.026, BLACK, 6);
+    p.rod([mx, BUS_H - 0.18, BUS_HL + 0.14], [mx, BUS_H - 0.48, BUS_HL + 0.22], 0.026, BLUE, 6);
+    p.bevelBox([mx - 0.06, mx + 0.06], [BUS_H - 0.90, BUS_H - 0.44], [BUS_HL + 0.14, BUS_HL + 0.26], BLUE, 0.022);
+    p.box([mx - 0.048, mx + 0.048], [BUS_H - 0.86, BUS_H - 0.48], [BUS_HL + 0.125, BUS_HL + 0.15], GLASS);
+  }
+
+  // Merge the sculpted shell geometry with Painter details into ONE single draw call!
+  const detailsMesh = p.mesh();
+  const dGeo = detailsMesh.geometry;
+  const pA = flatShell.attributes.position, cA = flatShell.attributes.color;
+  const pB = dGeo.attributes.position, cB = dGeo.attributes.color;
+  const mergedPos = new Float32Array((pA.count + pB.count) * 3);
+  const mergedCol = new Float32Array((pA.count + pB.count) * 3);
+  mergedPos.set(pA.array as Float32Array, 0);
+  mergedPos.set(pB.array as Float32Array, pA.count * 3);
+  mergedCol.set(cA.array as Float32Array, 0);
+  mergedCol.set(cB.array as Float32Array, pA.count * 3);
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(mergedPos, 3));
+  merged.setAttribute('color', new THREE.BufferAttribute(mergedCol, 3));
+  merged.computeVertexNormals();
+  return new THREE.Mesh(merged, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.34, metalness: 0.22, envMap: campusEnvMap(), envMapIntensity: 0.85,
+  }));
+}
+
 function getSharedBusAssets() {
   if (sharedBusMats) return sharedBusMats;
-  const W = 2.42, H = 3.04, L = 9.4, hw = W / 2, hl = L / 2;
-  const busPanel = (map: THREE.CanvasTexture) => new THREE.MeshStandardMaterial({
-    map, roughness: 0.24, metalness: 0.32, envMap: campusEnvMap(), envMapIntensity: 1.05,
-  });
+  const glassMaps = getGlassSurfaceMaps(4);
+  const busPanel = (map: THREE.CanvasTexture) => {
+    // Derive per-pixel noisy roughness & metalness maps so dark glass windows/windshields have realistic dust/smudge sparkle
+    const S = 128;
+    const rc = document.createElement('canvas'), mc = document.createElement('canvas');
+    rc.width = rc.height = mc.width = mc.height = S;
+    const rg = rc.getContext('2d')!, mg = mc.getContext('2d')!;
+    rg.drawImage(map.image as HTMLCanvasElement, 0, 0, S, S);
+    const img = rg.getImageData(0, 0, S, S), mImg = mg.createImageData(S, S);
+    const d = img.data, md = mImg.data;
+    let seed = 431;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const i = (y * S + x) * 4;
+        const r = d[i] / 255, gr = d[i + 1] / 255, b = d[i + 2] / 255;
+        const lum = 0.299 * r + 0.587 * gr + 0.114 * b;
+        const isGlass = lum < 0.28 && b >= r - 0.04;
+        const n = fbm2D((x / S) * 10, (y / S) * 10, 10, 2, 71) * 0.10 + rnd() * 0.035;
+        const rough = isGlass ? Math.round((0.04 + n) * 255) : Math.round((0.24 + n * 0.5) * 255);
+        const metal = isGlass ? 116 : 72; // 0.45 glass reflection vs 0.28 painted metal
+        d[i] = d[i + 1] = d[i + 2] = rough; d[i + 3] = 255;
+        md[i] = md[i + 1] = md[i + 2] = metal; md[i + 3] = 255;
+      }
+    }
+    rg.putImageData(img, 0, 0);
+    mg.putImageData(mImg, 0, 0);
+    const roughnessMap = new THREE.CanvasTexture(rc);
+    const metalnessMap = new THREE.CanvasTexture(mc);
+    return new THREE.MeshStandardMaterial({
+      map, roughnessMap, roughness: 1.0, metalnessMap, metalness: 1.0,
+      normalMap: glassMaps.normalMap, normalScale: new THREE.Vector2(0.06, 0.06),
+      envMap: campusEnvMap(), envMapIntensity: 1.60,
+    });
+  };
   const sideBn = busPanel(sideTexture('bn', false));
   const sideEn = busPanel(sideTexture('en', true));
   const logoMat = new THREE.MeshLambertMaterial({ map: pstuLogoTexture(), transparent: true, alphaTest: 0.08 });
 
-  const p = new Painter();
-  p.box([-hw + 0.02, hw - 0.02], [0.42, 1.48], [-hl + 0.02, hl - 0.02], BLUE);
-  p.box([-hw + 0.02, hw - 0.02], [1.48, H - 0.08], [-hl + 0.02, hl - 0.02], WHITE);
-  p.box([-hw + 0.14, hw - 0.14], [H - 0.08, H + 0.04], [-hl + 0.16, hl - 0.16], WHITE);
-  p.box([-hw + 0.18, hw - 0.18], [0.28, 0.44], [-hl + 0.25, hl - 0.25], BLACK);
-  for (const z of [-1.8, 1.6]) p.box([-0.42, 0.42], [H + 0.04, H + 0.14], [z - 0.35, z + 0.35], 0xd9dfe4);
-  p.box([-hw, hw], [0.36, 0.56], [hl - 0.08, hl + 0.06], BLUE_DARK);
-  p.box([-hw, hw], [0.36, 0.52], [-hl - 0.05, -hl + 0.06], BLUE_DARK);
-  for (const s of [-1, 1]) {
-    const mx = s * (hw + 0.22);
-    p.rod([s * (hw - 0.04), H - 0.18, hl - 0.06], [mx, H - 0.12, hl + 0.34], 0.032, BLACK, 6);
-    p.rod([mx, H - 0.12, hl + 0.34], [mx, H - 0.42, hl + 0.42], 0.032, BLUE, 6);
-    p.box([mx - 0.06, mx + 0.06], [H - 0.86, H - 0.38], [hl + 0.34, hl + 0.46], BLUE);
-    p.box([mx - 0.05, mx + 0.05], [H - 0.82, H - 0.42], [hl + 0.32, hl + 0.35], GLASS);
-  }
-  for (const z of [-2.64, 2.07]) {
-    for (const s of [-1, 1]) {
-      const wx = s * (hw - 0.14);
-      p.add(new THREE.CylinderGeometry(0.48, 0.48, 0.34, 18).rotateZ(Math.PI / 2).translate(wx, 0.48, z), RUBBER);
-      p.add(new THREE.CylinderGeometry(0.28, 0.28, 0.36, 14).rotateZ(Math.PI / 2).translate(wx, 0.48, z), RIM);
-      p.add(new THREE.CylinderGeometry(0.11, 0.11, 0.38, 10).rotateZ(Math.PI / 2).translate(wx, 0.48, z), BLACK);
-    }
-  }
-  const baseMesh = p.mesh();
+  const baseMesh = buildSculptedBusBase();
+  const yTop = BUS_H - 0.16;
+
+  // Curved side panels conforming to the tumblehome & sloped front windshield!
+  const rightGeo = makeSurfaceGrid(24, 8, (u, v) => {
+    // u = 0 at front (+z), 1 at rear (-z) to match PlaneGeometry.rotateY(PI/2)
+    const y = THREE.MathUtils.lerp(0.46, yTop, v);
+    const zF = busFrontZ(y) - 0.16, zR = busRearZ(y) + 0.16;
+    const z = THREE.MathUtils.lerp(zF, zR, u);
+    const yb = Math.max(y, busBottomY(z));
+    return [busHalfWidth(yb, z) + 0.012, yb, z];
+  }, false);
+
+  const leftGeo = makeSurfaceGrid(24, 8, (u, v) => {
+    // u = 0 at rear (-z), 1 at front (+z) to match PlaneGeometry.rotateY(-PI/2)
+    const y = THREE.MathUtils.lerp(0.46, yTop, v);
+    const zF = busFrontZ(y) - 0.16, zR = busRearZ(y) + 0.16;
+    const z = THREE.MathUtils.lerp(zR, zF, u);
+    const yb = Math.max(y, busBottomY(z));
+    return [-busHalfWidth(yb, z) - 0.012, yb, z];
+  }, false);
+
+  // Sloped front windshield + nose fascia sitting cleanly on the front face of the beveled shell!
+  const frontGeo = makeSurfaceGrid(12, 12, (u, v) => {
+    const xf = u * 2 - 1;
+    const y = THREE.MathUtils.lerp(0.56, BUS_H - 0.24, v);
+    const hw = busFlatHalfW(y) - 0.01;
+    return [xf * hw, y, busFrontZ(y)];
+  }, false);
+
+  // Rear glass + tail lights + plate sitting cleanly on the rear face of the beveled shell!
+  const rearGeo = makeSurfaceGrid(12, 10, (u, v) => {
+    const xf = 1 - u * 2;
+    const y = THREE.MathUtils.lerp(0.60, BUS_H - 0.30, v);
+    const hw = busFlatHalfW(y) - 0.01;
+    return [xf * hw, y, busRearZ(y)];
+  }, false);
+
   const frontMats = BUS_NAMES.map((name, i) => busPanel(frontTexture(name, PLATES[i])));
   const rearMats = PLATES.map((plate) => busPanel(rearTexture(plate)));
 
   return (sharedBusMats = {
-    sideBn, sideEn, logoMat, bodyGeo: baseMesh.geometry, bodyMat: baseMesh.material as THREE.Material, frontMats, rearMats,
+    sideBn, sideEn, logoMat, bodyGeo: baseMesh.geometry, bodyMat: baseMesh.material as THREE.Material,
+    rightGeo, leftGeo, frontGeo, rearGeo, frontMats, rearMats,
   });
 }
 
-/** Builds one full-detail PSTU blue-and-white Tata/Hino university bus (+z = front), sharing cached geometry & PBR textures. */
+/** Builds one full-detail curved PSTU blue-and-white Tata/Hino university bus (+z = front), sharing cached geometry & PBR textures. */
 export function createDetailedBus(idx: number, scaleX = 1, scaleY = 1, scaleZ = 1): THREE.Group {
-  const { sideBn, sideEn, logoMat, bodyGeo, bodyMat, frontMats, rearMats } = getSharedBusAssets();
-  const W = 2.42, H = 3.04, L = 9.4, hw = W / 2, hl = L / 2;
-  const panelH = H - 0.44, panelY = 0.44 + panelH / 2;
+  const { sideBn, sideEn, logoMat, bodyGeo, bodyMat, rightGeo, leftGeo, frontGeo, rearGeo, frontMats, rearMats } = getSharedBusAssets();
 
   const bus = new THREE.Group();
   const body = new THREE.Mesh(bodyGeo, bodyMat);
   body.castShadow = body.receiveShadow = true;
 
-  const rightSide = new THREE.Mesh(new THREE.PlaneGeometry(L, panelH).rotateY(Math.PI / 2).translate(hw + 0.012, panelY, 0), sideEn);
-  const leftSide = new THREE.Mesh(new THREE.PlaneGeometry(L, panelH).rotateY(-Math.PI / 2).translate(-hw - 0.012, panelY, 0), sideBn);
-  const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(W, panelH).translate(0, panelY, hl + 0.012), frontMats[idx % frontMats.length]);
-  const rearFace = new THREE.Mesh(new THREE.PlaneGeometry(W, panelH).rotateY(Math.PI).translate(0, panelY, -hl - 0.012), rearMats[idx % rearMats.length]);
-  const logoRight = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.45).rotateY(Math.PI / 2).translate(hw + 0.022, 1.38, 2.2), logoMat);
-  const logoLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.45).rotateY(-Math.PI / 2).translate(-hw - 0.022, 1.38, -2.05), logoMat);
+  const rightSide = new THREE.Mesh(rightGeo, sideEn);
+  const leftSide = new THREE.Mesh(leftGeo, sideBn);
+  const frontFace = new THREE.Mesh(frontGeo, frontMats[idx % frontMats.length]);
+  const rearFace = new THREE.Mesh(rearGeo, rearMats[idx % rearMats.length]);
+  const logoRight = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.45).rotateY(Math.PI / 2).translate(busHalfWidth(1.38, 2.2) + 0.024, 1.38, 2.2), logoMat);
+  const logoLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.45).rotateY(-Math.PI / 2).translate(-busHalfWidth(1.38, -2.05) - 0.024, 1.38, -2.05), logoMat);
 
   bus.add(body, rightSide, leftSide, frontFace, rearFace, logoRight, logoLeft);
   bus.scale.set(scaleX, scaleY, scaleZ);
@@ -305,9 +582,9 @@ let sharedRustyMats: {
   bodyMat: THREE.MeshStandardMaterial;
 } | undefined;
 
-/** Builds a full-detail old rusty/weathered PSTU bus (same realistic bus geometry, heavy rust + moss + matte wear). */
+/** Builds a full-detail old rusty/weathered PSTU bus (same curved bus geometry, heavy rust + moss + matte wear). */
 export function createRustyBus(idx: number, scaleX = 0.96, scaleY = 0.98, scaleZ = 0.84): THREE.Group {
-  const { bodyGeo } = getSharedBusAssets();
+  const { bodyGeo, rightGeo, leftGeo, frontGeo, rearGeo } = getSharedBusAssets();
   if (!sharedRustyMats) {
     const rustyMat = (tex: THREE.CanvasTexture) => new THREE.MeshStandardMaterial({
       map: tex, bumpMap: tex, bumpScale: 0.05, roughness: 0.88, metalness: 0.12, envMap: campusEnvMap(), envMapIntensity: 0.35,
@@ -320,16 +597,14 @@ export function createRustyBus(idx: number, scaleX = 0.96, scaleY = 0.98, scaleZ
       bodyMat: new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xb8ad92, roughness: 0.90, metalness: 0.10, envMap: campusEnvMap(), envMapIntensity: 0.3 }),
     };
   }
-  const W = 2.42, H = 3.04, L = 9.4, hw = W / 2, hl = L / 2;
-  const panelH = H - 0.44, panelY = 0.44 + panelH / 2;
   const bus = new THREE.Group();
   const body = new THREE.Mesh(bodyGeo, sharedRustyMats.bodyMat);
   body.castShadow = body.receiveShadow = true;
 
-  const rightSide = new THREE.Mesh(new THREE.PlaneGeometry(L, panelH).rotateY(Math.PI / 2).translate(hw + 0.012, panelY, 0), sharedRustyMats.sideEn);
-  const leftSide = new THREE.Mesh(new THREE.PlaneGeometry(L, panelH).rotateY(-Math.PI / 2).translate(-hw - 0.012, panelY, 0), sharedRustyMats.sideBn);
-  const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(W, panelH).translate(0, panelY, hl + 0.012), sharedRustyMats.front);
-  const rearFace = new THREE.Mesh(new THREE.PlaneGeometry(W, panelH).rotateY(Math.PI).translate(0, panelY, -hl - 0.012), sharedRustyMats.rear);
+  const rightSide = new THREE.Mesh(rightGeo, sharedRustyMats.sideEn);
+  const leftSide = new THREE.Mesh(leftGeo, sharedRustyMats.sideBn);
+  const frontFace = new THREE.Mesh(frontGeo, sharedRustyMats.front);
+  const rearFace = new THREE.Mesh(rearGeo, sharedRustyMats.rear);
 
   bus.add(body, rightSide, leftSide, frontFace, rearFace);
   bus.scale.set(scaleX, scaleY, scaleZ);

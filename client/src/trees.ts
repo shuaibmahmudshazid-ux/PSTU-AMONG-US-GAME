@@ -225,11 +225,11 @@ const tunnelGeometry = (near: boolean) => mergeGeometries([
 
 /** Weeping mast tree (Debdaru), planted in rows — slender layered leafy spire. */
 const debdaruGeometry = (near: boolean) => mergeGeometries([
-  trunk(0.14, 0.11, 0, 0.9, 5, LIME),
-  trunk(0.11, 0.08, 0.9, 3.8, 5),
+  trunk(0.12, 0.09, 0, 0.68, 5, LIME),
+  trunk(0.09, 0.065, 0.68, 2.85, 5),
   near
-    ? leafCrown([[0, 2.2, 0, 0.85], [0, 3.2, 0, 0.78], [0, 4.2, 0, 0.65], [0, 5.1, 0, 0.45]], 5)
-    : leafCrown([[0, 3.4, 0, 1.15], [0, 4.8, 0, 0.7]], 3),
+    ? leafCrown([[0, 1.65, 0, 0.64], [0, 2.4, 0, 0.58], [0, 3.15, 0, 0.49], [0, 3.85, 0, 0.34]], 5)
+    : leafCrown([[0, 2.55, 0, 0.86], [0, 3.6, 0, 0.52]], 3),
 ])!;
 
 /** Long folded leaves around a stem. droop = how far the tips hang down. */

@@ -5,6 +5,7 @@ import { firstGateObstacles } from './first-gate.ts';
 import { minarGround, minarObstacles } from './shahid-minar.ts';
 import { roadsideObstacles, roadsideWalls } from './roadside.ts';
 import { campusObstacles, campusWalls } from './campus-props.ts';
+import { isReplacedByOuterGate, outerGateObstacles, REPLACED_OUTER_BUILDING_IDS } from './outer-gates.ts';
 import { wallsOfThen } from './planting.ts';
 import { libraryObstacles } from './library.ts';
 import { bridgeObstacles, deckHeight } from './bridge.ts';
@@ -61,13 +62,14 @@ export class CollisionWorld {
 
   constructor(map: GameMap) {
     this.map = map;
-    this.obstacles = [...firstGateObstacles(map), ...minarObstacles(map), ...roadsideObstacles(), ...campusObstacles(), ...libraryObstacles(), ...bridgeObstacles(), ...cementBridgeObstacles(),
-      ...map.houses.map((h) => ({ ring: h.ring, height: h.h + 0.6 }))];
+    this.obstacles = [...firstGateObstacles(map), ...minarObstacles(map), ...roadsideObstacles(), ...campusObstacles(), ...outerGateObstacles(), ...libraryObstacles(), ...bridgeObstacles(), ...cementBridgeObstacles(),
+      ...map.houses.filter((h) => !isReplacedByOuterGate(h.at[0], h.at[1])).map((h) => ({ ring: h.ring, height: h.h + 0.6 }))];
     for (const o of this.obstacles) this.addObstacle(o);
-    for (const b of map.buildings) this.index(this.solids, b.outer, 0, { ring: b.outer, holes: b.holes, top: Infinity });
+    for (const b of map.buildings) if (!REPLACED_OUTER_BUILDING_IDS.has(b.id)) this.index(this.solids, b.outer, 0, { ring: b.outer, holes: b.holes, top: Infinity });
     for (const r of map.roads) r.points.slice(1).forEach((b, i) =>
       this.index(this.roadParts, [r.points[i], b], r.width / 2 + ROAD_MARGIN, { a: r.points[i], b, half: r.width / 2 }));
     for (const b of map.buildings) {
+      if (REPLACED_OUTER_BUILDING_IDS.has(b.id)) continue;
       const height = buildingHeight(b);
       for (const ring of [b.outer, ...b.holes]) {
         ring.forEach((a, i) => this.addWall({ a, b: ring[(i + 1) % ring.length], height, top: Infinity }));

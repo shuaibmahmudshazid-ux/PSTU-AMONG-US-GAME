@@ -15,9 +15,11 @@ import { createRoadside } from './roadside.ts';
 import { createDetails, drawnOutline, STYLES, styleOf, type Style, type StyleName } from './facades.ts';
 import { Painter } from './paint.ts';
 import { canvasTexture, weather } from './textures.ts';
-import { campusEnvMap, getGatePbrKit, makeFacadePbrMaterial } from './pbr.ts';
+import { applySurfaceNoise, campusEnvMap, getGatePbrKit, makeFacadePbrMaterial } from './pbr.ts';
 import { addGround, afterGround, trimBuried } from './ground.ts';
 import { createBazaar } from './bazaar.ts';
+import { createOuterGateBuildings } from './outer-gates.ts';
+import { REPLACED_OUTER_BUILDING_IDS } from '../../shared/outer-gates.ts';
 import { createCampusDetails } from './campus.ts';
 import { createSherEBanglaHall } from './sher-e-bangla.ts';
 import type { RoadShape } from '../../shared/roads.ts';
@@ -104,7 +106,7 @@ function addBuildings(scene: THREE.Scene, map: GameMap, maxAnisotropy: number) {
     }
   };
   map.buildings.forEach((b) => {
-    if (b.id === 'e8' || b.id === HIGHWAY_TOWER_ID || b.id === ADMIN_BUILDING_ID || TRANSPORT_IDS.has(b.id) || b.id === HEALTH_CENTRE_ID) return; // rendered as bespoke landmarks
+    if (b.id === 'e8' || b.id === HIGHWAY_TOWER_ID || b.id === ADMIN_BUILDING_ID || TRANSPORT_IDS.has(b.id) || b.id === HEALTH_CENTRE_ID || REPLACED_OUTER_BUILDING_IDS.has(b.id)) return; // rendered as bespoke landmarks
     const h = b.levels * FLOOR_HEIGHT, outer = drawnOutline(b);
     const rings = [{ ring: oriented(outer, true), yard: false }, ...b.holes.map((r) => ({ ring: oriented(r, false), yard: true }))];
     for (const { ring, yard } of rings) {
@@ -181,7 +183,7 @@ function addLandmarks(scene: THREE.Scene, map: GameMap, maxAnisotropy: number, r
   if (firstGate) scene.add(firstGate);
   const minar = createShahidMinar(map);
   if (minar) scene.add(minar);
-  scene.add(createRoadside(roads), createCampusDetails(roads), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBazaar(map), createHighwayTower(map));
+  scene.add(createRoadside(roads), createCampusDetails(roads), createSherEBanglaHall(), createTransportSection(), createHealthCentre(), createBazaar(map), createOuterGateBuildings(), createHighwayTower(map));
 }
 
 export function buildScene(map: GameMap, maxAnisotropy: number, roads: Map<string, RoadShape>): THREE.Scene {
@@ -200,6 +202,7 @@ export function buildScene(map: GameMap, maxAnisotropy: number, roads: Map<strin
   scene.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.castShadow = o.receiveShadow = true; });
   for (const bridge of bridges) bridge.traverse((o) => { if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) { afterGround(o); trimBuried(map, o); } });
   addGround(scene, map, maxAnisotropy, roads);
+  applySurfaceNoise(scene);
   // Nothing built here ever moves (but the sun with its shadow does): its matrices are worked out once, not in every frame.
   scene.updateMatrixWorld(true);
   for (const root of scene.children) if (root !== sun && root !== sun.target) root.traverse((o) => { o.matrixAutoUpdate = false; });

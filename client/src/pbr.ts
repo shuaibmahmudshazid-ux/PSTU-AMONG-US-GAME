@@ -91,9 +91,16 @@ export function enhanceAtmosphere(
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uSunDir;\nuniform float uFresnel;\nvarying vec3 vAtmoWorldPos;\nvarying vec3 vAtmoWorldN;')
       .replace('#include <fog_fragment>', `
+        // Subtle outdoor ground-level dust & dry-earth settling on lower walls/bases (y = 0..1.25m, organic uneven height)
+        vec3 atmoN = normalize(vAtmoWorldN);
+        float wallFace = 1.0 - abs(atmoN.y);
+        if (wallFace > 0.2 && vAtmoWorldPos.y > 0.0 && vAtmoWorldPos.y < 1.35) {
+          float dNoise = 0.5 + 0.3 * sin(vAtmoWorldPos.x * 1.7 + vAtmoWorldPos.z * 2.1) + 0.2 * sin(vAtmoWorldPos.x * 5.3 - vAtmoWorldPos.z * 4.7);
+          float dustBand = (1.0 - smoothstep(0.05, 0.75 + dNoise * 0.55, vAtmoWorldPos.y)) * wallFace;
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.46, 0.41, 0.32), dustBand * 0.22);
+        }
         // Fresnel atmospheric rim light (sky + warm sun graze)
         vec3 atmoV = normalize(cameraPosition - vAtmoWorldPos);
-        vec3 atmoN = normalize(vAtmoWorldN);
         float rim = pow(1.0 - max(dot(atmoN, atmoV), 0.0), 3.6);
         float sunSide = clamp(dot(atmoN, uSunDir) * 0.5 + 0.5, 0.0, 1.0);
         vec3 rimCol = mix(vec3(0.55, 0.72, 0.92), vec3(1.0, 0.90, 0.72), sunSide);
@@ -116,6 +123,92 @@ export function enhanceAtmosphere(
   return mat;
 }
 
+/**
+ * Adds GPU Parallax Occlusion Mapping (5-step steep parallax relief + linear refinement) to any MeshStandardMaterial.
+ * Gives brick walls, courtyard tiles, building surfaces & roads true 3D extruded depth relief with ZERO extra triangles
+ * and automatically fades out past 34m so far geometry costs 0ms.
+ */
+export function enableParallaxRelief(
+  mat: THREE.MeshStandardMaterial,
+  heightMap: THREE.Texture,
+  depth = 0.02,
+  tag = 'pom',
+): THREE.MeshStandardMaterial {
+  const prevCompile = mat.onBeforeCompile;
+  const prevKey = mat.customProgramCacheKey?.bind(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    prevCompile?.(shader, renderer);
+    shader.uniforms.uPomHeight = { value: heightMap };
+    shader.uniforms.uPomDepth = { value: depth };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPomWorldPos;\nvarying vec3 vPomWorldN;')
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        vPomWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vPomWorldN = normalize(mat3(modelMatrix) * objectNormal);`);
+    const mapFrag = THREE.ShaderChunk.map_fragment.replace(/vMapUv/g, '(vMapUv + pomDelta)');
+    const roughFrag = THREE.ShaderChunk.roughnessmap_fragment.replace(/vRoughnessMapUv/g, '(vRoughnessMapUv + pomDelta)');
+    const normFrag = THREE.ShaderChunk.normal_fragment_maps.replace(/vNormalMapUv/g, '(vNormalMapUv + pomDelta)');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform sampler2D uPomHeight;
+        uniform float uPomDepth;
+        varying vec3 vPomWorldPos;
+        varying vec3 vPomWorldN;
+
+        vec3 computePom(vec2 uv, vec3 wPos, vec3 wN) {
+          float dist = length(cameraPosition - wPos);
+          if (dist > 34.0 || uPomDepth <= 0.0001) return vec3(0.0, 0.0, 1.0);
+          float fade = 1.0 - smoothstep(18.0, 34.0, dist);
+          vec3 dp1 = dFdx(wPos);
+          vec3 dp2 = dFdy(wPos);
+          vec2 duv1 = dFdx(uv);
+          vec2 duv2 = dFdy(uv);
+          float det = duv1.x * duv2.y - duv1.y * duv2.x;
+          if (abs(det) < 1e-7) return vec3(0.0, 0.0, 1.0);
+          float invDet = 1.0 / det;
+          vec3 T = normalize((dp1 * duv2.y - dp2 * duv1.y) * invDet);
+          vec3 B = normalize((-dp1 * duv2.x + dp2 * duv1.x) * invDet);
+          vec3 V = normalize(cameraPosition - wPos);
+          vec3 viewTS = vec3(dot(V, T), dot(V, B), dot(V, wN));
+          float nz = max(abs(viewTS.z), 0.38);
+          vec2 p = (viewTS.xy / nz) * (uPomDepth * fade);
+          const float STEPS = 7.0;
+          float layerDepth = 1.0 / STEPS;
+          vec2 stepUv = p / STEPS;
+          vec2 curUv = uv;
+          float curLayer = 0.0;
+          float curH = 1.0 - texture2D(uPomHeight, curUv).g;
+          for (int i = 0; i < 7; i++) {
+            if (curLayer >= curH) break;
+            curUv -= stepUv;
+            curH = 1.0 - texture2D(uPomHeight, curUv).g;
+            curLayer += layerDepth;
+          }
+          vec2 prevUv = curUv + stepUv;
+          float afterD = curH - curLayer;
+          float beforeD = (1.0 - texture2D(uPomHeight, prevUv).g) - (curLayer - layerDepth);
+          float weight = clamp(afterD / (afterD - beforeD + 1e-5), 0.0, 1.0);
+          vec2 finalUv = mix(curUv, prevUv, weight);
+          float depthVal = 1.0 - texture2D(uPomHeight, finalUv).g;
+          // Subtle self-occlusion darkening inside deep recessed mortar / cracks / gravel crevices
+          float ao = 1.0 - depthVal * 0.24 * fade;
+          return vec3(finalUv - uv, ao);
+        }`)
+      .replace('#include <map_fragment>', `
+        vec3 pomRes = vec3(0.0, 0.0, 1.0);
+        #ifdef USE_MAP
+          pomRes = computePom(vMapUv, vPomWorldPos, normalize(vPomWorldN));
+        #endif
+        vec2 pomDelta = pomRes.xy;
+        ${mapFrag}
+        diffuseColor.rgb *= pomRes.z;`)
+      .replace('#include <roughnessmap_fragment>', roughFrag)
+      .replace('#include <normal_fragment_maps>', normFrag);
+  };
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey() : 'std'}_${tag}_${depth.toFixed(3)}`;
+  return mat;
+}
+
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = w;
@@ -124,7 +217,7 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
 }
 
 /** Converts a grayscale height canvas into a tangent-space normal map via Sobel filter. */
-function heightToNormal(heightCanvas: HTMLCanvasElement, strength = 2.5): THREE.CanvasTexture {
+export function heightToNormal(heightCanvas: HTMLCanvasElement, strength = 2.5): THREE.CanvasTexture {
   const { width: w, height: h } = heightCanvas;
   const src = heightCanvas.getContext('2d')!.getImageData(0, 0, w, h).data;
   const [outCanvas, outCtx] = makeCanvas(w, h);
@@ -171,6 +264,25 @@ function finalizeDataTex(c: HTMLCanvasElement, aniso = 8): THREE.CanvasTexture {
 
 let envMapCache: THREE.CanvasTexture | undefined;
 let envCanvasCache: HTMLCanvasElement | undefined;
+let pmremGen: THREE.PMREMGenerator | undefined;
+let pmremTarget: THREE.WebGLRenderTarget | undefined;
+let hdriScene: THREE.Scene | undefined;
+
+/** Binds a PMREM-prefiltered HDRI environment map to `scene.environment` for physically accurate IBL & reflections. */
+export function initSceneHdri(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
+  hdriScene = scene;
+  pmremGen = new THREE.PMREMGenerator(renderer);
+  pmremGen.compileEquirectangularShader();
+  rebuildPmrem();
+}
+
+function rebuildPmrem() {
+  if (!pmremGen || !hdriScene) return;
+  const prev = pmremTarget;
+  pmremTarget = pmremGen.fromEquirectangular(campusEnvMap());
+  hdriScene.environment = pmremTarget.texture;
+  prev?.dispose();
+}
 
 /** The sun or the moon in the reflections, in the direction where it really stands. */
 function paintEnvSun(g: CanvasRenderingContext2D, from: number, to: number, stops: [number, string][]) {
@@ -266,6 +378,10 @@ export function updateCampusEnvMap(mode: 'sunrise' | 'day' | 'sunset' | 'night')
   paintEnvCanvas(envCanvasCache!, mode);
   t.dispose(); // three.js keeps the reflections it once worked out from a picture until the picture is thrown away
   t.needsUpdate = true;
+  if (hdriScene) {
+    hdriScene.environmentIntensity = mode === 'night' ? 0.35 : mode === 'sunset' || mode === 'sunrise' ? 0.72 : 0.62;
+    rebuildPmrem();
+  }
 }
 
 /** Equirectangular campus sky + sun + tree-line reflection map for PBR materials. */
@@ -319,69 +435,77 @@ export function makeBrickPbr(
       ag.fillRect(x, y + rh - 3, rw, 3);
 
       // Brick height (raised above mortar, slight variation per brick)
-      const hv = 192 + Math.floor(rnd() * 44);
+      const hv = 196 + Math.floor(rnd() * 48);
       hg.fillStyle = `rgb(${hv},${hv},${hv})`;
       hg.fillRect(x + 1, y + 1, rw - 2, rh - 2);
-      hg.strokeStyle = '#707070';
-      hg.lineWidth = 2;
+      hg.strokeStyle = '#505050';
+      hg.lineWidth = 2.5;
       hg.strokeRect(x, y, rw, rh);
 
-      // Brick roughness (slightly smoother than mortar)
-      const rv = Math.round((roughBase + (rnd() - 0.5) * 0.14) * 255);
+      // High-contrast roughness: baked clay bricks catch subtle sunlight (0.50..0.74) while mortar stays chalky matte (0.96)
+      const rv = Math.round(THREE.MathUtils.clamp(roughBase - 0.22 + (rnd() - 0.5) * 0.22, 0.44, 0.78) * 255);
       rg.fillStyle = `rgb(${rv},${rv},${rv})`;
-      rg.fillRect(x, y, rw, rh);
+      rg.fillRect(x + 1, y + 1, rw - 2, rh - 2);
     }
   }
 
-  // Procedural FBM weathering & baked crevice AO into mortar/brick seams
+  // Procedural FBM clay grit, surface pores, weathering & baked crevice AO into mortar/brick seams
   const imgA = ag.getImageData(0, 0, w, h);
   const imgH = hg.getImageData(0, 0, w, h);
-  const ad = imgA.data, hd = imgH.data;
+  const imgR = rg.getImageData(0, 0, w, h);
+  const ad = imgA.data, hd = imgH.data, rd = imgR.data;
   for (let py = 0; py < h; py += 2) {
     for (let px = 0; px < w; px += 2) {
       const n = fbm2D((px / w) * 8, (py / h) * 8, 8, 3, seed + 5);
-      const grain = 0.88 + n * 0.24;
+      const grit = fbm2D((px / w) * 28, (py / h) * 28, 28, 2, seed + 31);
+      const grain = 0.84 + n * 0.22 + (grit - 0.5) * 0.16;
       for (let dy = 0; dy < 2; dy++) {
         for (let dx = 0; dx < 2; dx++) {
           const idx = ((py + dy) * w + (px + dx)) * 4;
-          // Recessed mortar gets subtle crevice AO darkening
-          const ao = hd[idx] < 100 ? 0.82 : 1.0;
+          const isMortar = hd[idx] < 100;
+          const ao = isMortar ? 0.78 : 1.0;
           ad[idx] = Math.min(255, Math.round(ad[idx] * grain * ao));
           ad[idx + 1] = Math.min(255, Math.round(ad[idx + 1] * grain * ao));
           ad[idx + 2] = Math.min(255, Math.round(ad[idx + 2] * grain * ao));
-          hd[idx] = Math.min(255, Math.max(0, Math.round(hd[idx] * (0.9 + n * 0.2))));
+          hd[idx] = Math.min(255, Math.max(0, Math.round(hd[idx] * (0.84 + grit * 0.32))));
           hd[idx + 1] = hd[idx + 2] = hd[idx];
+          if (!isMortar) {
+            const rv = Math.min(255, Math.max(95, Math.round(rd[idx] * (0.80 + n * 0.42))));
+            rd[idx] = rd[idx + 1] = rd[idx + 2] = rv;
+          }
         }
       }
     }
   }
   ag.putImageData(imgA, 0, 0);
   hg.putImageData(imgH, 0, 0);
+  rg.putImageData(imgR, 0, 0);
 
   for (let i = 0; i < 10; i++) {
     const sx = rnd() * w, sy = rnd() * h * 0.4, sl = 70 + rnd() * 140;
     const grad = ag.createLinearGradient(0, sy, 0, sy + sl);
-    grad.addColorStop(0, '#2b1e1624');
+    grad.addColorStop(0, '#2b1e162c');
     grad.addColorStop(1, '#2b1e1600');
     ag.fillStyle = grad;
     ag.fillRect(sx, sy, 8 + rnd() * 16, sl);
   }
 
   const map = finalizeColorTex(albedoC, aniso);
-  const normalMap = heightToNormal(heightC, 2.8);
+  const heightMap = finalizeDataTex(heightC, aniso);
+  const normalMap = heightToNormal(heightC, 4.2);
   normalMap.anisotropy = aniso;
   const roughnessMap = finalizeDataTex(roughC, aniso);
 
-  return enhanceAtmosphere(new THREE.MeshStandardMaterial({
+  return enableParallaxRelief(enhanceAtmosphere(new THREE.MeshStandardMaterial({
     map,
     normalMap,
-    normalScale: new THREE.Vector2(0.88, 0.88),
+    normalScale: new THREE.Vector2(1.45, 1.45),
     roughnessMap,
     roughness: 1.0,
-    metalness: 0.04,
+    metalness: 0.06,
     envMap: campusEnvMap(),
-    envMapIntensity: 0.38,
-  }), 0.16, 'brick');
+    envMapIntensity: 0.68,
+  }), 0.16, 'brick'), heightMap, 0.024, 'brickPom');
 }
 
 /** Real-photo PSTU Admin Building courtyard: red terracotta square tiles with small white diamond/square dot inlays at corners. */
@@ -414,7 +538,7 @@ export function makeAdminPlazaPbr(aniso = 8): THREE.MeshStandardMaterial {
       hg.fillStyle = `rgb(${hv},${hv},${hv})`;
       hg.fillRect(x + 1, y + 1, sz - 2, sz - 2);
 
-      const rv = 155 + Math.floor(rnd() * 35);
+      const rv = 112 + Math.floor(rnd() * 48); // smooth glazed terracotta tile face vs matte grout
       rg.fillStyle = `rgb(${rv},${rv},${rv})`;
       rg.fillRect(x, y, sz, sz);
     }
@@ -429,7 +553,7 @@ export function makeAdminPlazaPbr(aniso = 8): THREE.MeshStandardMaterial {
       ag.fillRect(cx - dot / 2, cy - dot / 2, dot, dot);
       hg.fillStyle = '#e8e8e8';
       hg.fillRect(cx - dot / 2, cy - dot / 2, dot, dot);
-      rg.fillStyle = '#909090'; // slightly smoother ceramic dot
+      rg.fillStyle = '#686868'; // glossy ceramic dot inlay
       rg.fillRect(cx - dot / 2, cy - dot / 2, dot, dot);
     }
   }
@@ -437,38 +561,42 @@ export function makeAdminPlazaPbr(aniso = 8): THREE.MeshStandardMaterial {
   // Fine outdoor dust grain
   for (let k = 0; k < 3200; k++) {
     const px = rnd() * S, py = rnd() * S;
-    ag.fillStyle = rnd() < 0.5 ? '#00000012' : '#ffffff14';
+    ag.fillStyle = rnd() < 0.5 ? '#00000014' : '#ffffff16';
     ag.fillRect(px, py, 2, 2);
   }
 
   const map = finalizeColorTex(albedoC, aniso);
-  const normalMap = heightToNormal(heightC, 2.2);
+  const heightMap = finalizeDataTex(heightC, aniso);
+  const normalMap = heightToNormal(heightC, 3.4);
   normalMap.anisotropy = aniso;
   const roughnessMap = finalizeDataTex(roughC, aniso);
 
-  return new THREE.MeshStandardMaterial({
+  return enableParallaxRelief(new THREE.MeshStandardMaterial({
     map,
     normalMap,
-    normalScale: new THREE.Vector2(0.7, 0.7),
+    normalScale: new THREE.Vector2(1.25, 1.25),
     roughnessMap,
     roughness: 1.0,
-    metalness: 0.05,
+    metalness: 0.06,
     envMap: campusEnvMap(),
-    envMapIntensity: 0.45,
-  });
+    envMapIntensity: 0.78,
+  }), heightMap, 0.018, 'plazaPom');
 }
 
-/** Subtle micro-textured stucco / concrete plaster PBR material. */
+/** Subtle micro-textured stucco / concrete plaster PBR material (albedo + normal + roughness). */
 export function makePlasterPbr(hex: number, seed = 19, aniso = 8): THREE.MeshStandardMaterial {
   const S = 256;
   const [albedoC, ag] = makeCanvas(S, S);
   const [heightC, hg] = makeCanvas(S, S);
+  const [roughC, rg] = makeCanvas(S, S);
   const rnd = makeRnd(seed);
   const col = new THREE.Color(hex);
   ag.fillStyle = `#${col.getHexString()}`;
   ag.fillRect(0, 0, S, S);
   hg.fillStyle = '#808080';
   hg.fillRect(0, 0, S, S);
+  rg.fillStyle = '#dadada';
+  rg.fillRect(0, 0, S, S);
 
   for (let i = 0; i < 4500; i++) {
     const x = rnd() * S, y = rnd() * S;
@@ -476,17 +604,21 @@ export function makePlasterPbr(hex: number, seed = 19, aniso = 8): THREE.MeshSta
     ag.fillRect(x, y, 2, 2);
     hg.fillStyle = rnd() < 0.5 ? '#666666' : '#9c9c9c';
     hg.fillRect(x, y, 2, 2);
+    rg.fillStyle = rnd() < 0.5 ? '#c4c4c4' : '#efefef';
+    rg.fillRect(x, y, 3, 3);
   }
   const map = finalizeColorTex(albedoC, aniso);
-  const normalMap = heightToNormal(heightC, 1.4);
+  const normalMap = heightToNormal(heightC, 1.6);
+  const roughnessMap = finalizeDataTex(roughC, aniso);
   return new THREE.MeshStandardMaterial({
     map,
     normalMap,
-    normalScale: new THREE.Vector2(0.35, 0.35),
-    roughness: 0.86,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap,
+    roughness: 1.0,
     metalness: 0.02,
     envMap: campusEnvMap(),
-    envMapIntensity: 0.28,
+    envMapIntensity: 0.34,
   });
 }
 
@@ -508,6 +640,206 @@ export interface GatePbrKit {
 }
 
 let kitCache: GatePbrKit | undefined;
+
+export type SurfaceKind = 'metal' | 'chrome' | 'concrete' | 'plaster' | 'stone' | 'wood' | 'paint';
+const surfaceCache = new Map<SurfaceKind, { roughnessMap: THREE.CanvasTexture; normalMap: THREE.CanvasTexture | null; normalScale: number; uvScale: number }>();
+
+/**
+ * Distinct procedural 256x256 roughness + normal maps per material family (baked once, 0 FPS cost).
+ * Every material type gets its own unique visual pattern AND its own real physical roughness range:
+ * - chrome:   mirror-clean polished metal / ACP gold (roughness 0.08..0.16, smooth)
+ * - metal:    fine directional brushed steel/aluminum hairlines (roughness 0.20..0.44)
+ * - stone:    diagonal granite/marble veins + mica crystal flecks (roughness 0.14..0.34)
+ * - paint:    smooth enamel/powder-coat satin with ultra-fine micro-peel (roughness 0.36..0.58)
+ * - wood:     elongated wavy wood-grain fibers (roughness 0.58..0.82)
+ * - concrete: poured concrete form seams + sand aggregate grit + pores (roughness 0.76..0.96)
+ * - plaster:  fine stippled stucco / roller-paint micro-pebble (roughness 0.80..0.94)
+ */
+export function getSurfaceMaps(kind: SurfaceKind, aniso = 4) {
+  const hit = surfaceCache.get(kind);
+  if (hit) return hit;
+  const S = 256;
+  const [rc, rg] = makeCanvas(S, S);
+  const [hc, hg] = makeCanvas(S, S);
+  const rImg = rg.createImageData(S, S);
+  const hImg = hg.createImageData(S, S);
+  const rd = rImg.data, hd = hImg.data;
+  const seed = { chrome: 211, metal: 313, stone: 523, paint: 641, wood: 739, concrete: 419, plaster: 827 }[kind];
+  const rnd = makeRnd(seed);
+
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4;
+      const u = x / S, v = y / S;
+      let rVal = 0.7, hVal = 0.5;
+
+      if (kind === 'chrome') {
+        // Mirror-polished gold/chrome: ultra-smooth with whisper-subtle metallic sheen variation
+        const sheen = fbm2D(u * 3, v * 16, 16, 2, seed);
+        rVal = THREE.MathUtils.clamp(0.09 + sheen * 0.07 + rnd() * 0.015, 0.08, 0.17);
+        hVal = 0.5;
+      } else if (kind === 'metal') {
+        // Long razor-fine directional brushed steel/aluminum streaks (no blobs!)
+        const streak = fbm2D(u * 2, v * 96, 96, 2, seed);
+        const micro = Math.sin(v * Math.PI * 128 + fbm2D(u * 4, v * 4, 4, 2, seed + 5) * 4) * 0.5 + 0.5;
+        rVal = THREE.MathUtils.clamp(0.20 + streak * 0.18 + micro * 0.05 + rnd() * 0.02, 0.18, 0.45);
+        hVal = THREE.MathUtils.clamp(0.5 + (streak - 0.5) * 0.65 + (micro - 0.5) * 0.2, 0, 1);
+      } else if (kind === 'stone') {
+        // Sharp marble/granite diagonal veins + sparkling crystalline mica flecks
+        const warp = fbm2D(u * 4, v * 4, 4, 3, seed) * 2.4;
+        const vein = Math.pow(Math.abs(Math.sin((u * 3 + v * 2 + warp) * Math.PI)), 0.35);
+        const crystal = rnd() > 0.94 ? -0.10 : (rnd() - 0.5) * 0.04;
+        rVal = THREE.MathUtils.clamp(0.14 + (1 - vein) * 0.18 + crystal, 0.10, 0.36);
+        hVal = THREE.MathUtils.clamp(0.5 + (vein - 0.5) * 0.45 + crystal, 0, 1);
+      } else if (kind === 'paint') {
+        // Clean outdoor satin enamel / powder-coat with very fine micro-peel (not blotchy!)
+        const peel = fbm2D(u * 36, v * 36, 36, 2, seed);
+        const sheen = fbm2D(u * 4, v * 4, 4, 2, seed + 31);
+        rVal = THREE.MathUtils.clamp(0.36 + sheen * 0.14 + peel * 0.06 + rnd() * 0.02, 0.32, 0.60);
+        hVal = THREE.MathUtils.clamp(0.5 + (peel - 0.5) * 0.32, 0, 1);
+      } else if (kind === 'wood') {
+        // Elongated wavy wood-grain fibers & ring lines
+        const wave = fbm2D(u * 3, v * 8, 8, 2, seed) * 1.6;
+        const rings = Math.sin((u * 14 + wave) * Math.PI * 2) * 0.5 + 0.5;
+        const fiber = fbm2D(u * 48, v * 6, 48, 2, seed + 13);
+        rVal = THREE.MathUtils.clamp(0.58 + rings * 0.16 + fiber * 0.08, 0.54, 0.84);
+        hVal = THREE.MathUtils.clamp(0.5 + (rings - 0.5) * 0.45 + (fiber - 0.5) * 0.35, 0, 1);
+      } else if (kind === 'concrete') {
+        // Poured concrete: faint shuttering seam + sand aggregate grit + tiny air pores
+        const seam = (y % 128 < 2) ? -0.35 : 0;
+        const grit = fbm2D(u * 32, v * 32, 32, 2, seed + 19);
+        const weather = fbm2D(u * 5, v * 5, 5, 3, seed);
+        const pore = rnd() < 0.035 ? -0.38 : (rnd() - 0.5) * 0.14;
+        rVal = THREE.MathUtils.clamp(0.76 + weather * 0.14 + grit * 0.08 + (seam < 0 ? 0.08 : 0), 0.72, 0.98);
+        hVal = THREE.MathUtils.clamp(0.5 + (grit - 0.5) * 0.45 + pore + seam, 0, 1);
+      } else {
+        // Fine stippled stucco / roller-painted plaster wall (high-frequency micro-pebble)
+        const stipple = fbm2D(u * 52, v * 52, 52, 2, seed);
+        const roll = fbm2D(u * 8, v * 8, 8, 2, seed + 23);
+        rVal = THREE.MathUtils.clamp(0.80 + roll * 0.09 + stipple * 0.05, 0.78, 0.95);
+        hVal = THREE.MathUtils.clamp(0.5 + (stipple - 0.5) * 0.48 + (rnd() - 0.5) * 0.12, 0, 1);
+      }
+
+      const rv = Math.round(rVal * 255), hv = Math.round(hVal * 255);
+      rd[i] = rd[i + 1] = rd[i + 2] = rv; rd[i + 3] = 255;
+      hd[i] = hd[i + 1] = hd[i + 2] = hv; hd[i + 3] = 255;
+    }
+  }
+  rg.putImageData(rImg, 0, 0);
+  hg.putImageData(hImg, 0, 0);
+
+  const roughnessMap = finalizeDataTex(rc, aniso);
+  const strength = { chrome: 0, metal: 1.4, stone: 1.1, paint: 0.9, wood: 1.8, concrete: 2.3, plaster: 1.5 }[kind];
+  const normalMap = strength > 0 ? heightToNormal(hc, strength) : null;
+  if (normalMap) normalMap.anisotropy = aniso;
+  const normalScale = { chrome: 0, metal: 0.11, stone: 0.09, paint: 0.08, wood: 0.22, concrete: 0.28, plaster: 0.18 }[kind];
+  const uvScale = { chrome: 0.6, metal: 0.95, stone: 0.48, paint: 1.15, wood: 0.75, concrete: 0.36, plaster: 0.85 }[kind];
+  const entry = { roughnessMap, normalMap, normalScale, uvScale };
+  surfaceCache.set(kind, entry);
+  return entry;
+}
+
+/** Ensures a BufferGeometry has tri-planar box-projected UVs scaled for its material family. */
+function ensureBoxUv(g: THREE.BufferGeometry, scale: number) {
+  if (g.attributes.uv) return;
+  const pos = g.attributes.position;
+  if (!pos) return;
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const norm = g.attributes.normal;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ax = Math.abs(norm.getX(i)), ay = Math.abs(norm.getY(i)), az = Math.abs(norm.getZ(i));
+    if (ay >= ax && ay >= az) { uv[i * 2] = x * scale; uv[i * 2 + 1] = z * scale; }
+    else if (ax >= az) { uv[i * 2] = z * scale; uv[i * 2 + 1] = y * scale; }
+    else { uv[i * 2] = x * scale; uv[i * 2 + 1] = y * scale; }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+/** Picks the right surface family for a MeshStandardMaterial based on its physical properties & tint. */
+function classifyMaterial(m: THREE.MeshStandardMaterial): SurfaceKind {
+  if (m.metalness >= 0.75 && m.roughness <= 0.22) return 'chrome';
+  if (m.metalness >= 0.30) return 'metal';
+  if (m.roughness <= 0.32) return 'stone';
+  if (m.roughness >= 0.83) return 'plaster';
+  if (m.roughness >= 0.72) {
+    // Distinguish warm wood/brown tones from neutral concrete
+    const c = m.color;
+    if (!m.vertexColors && c.r > 0.32 && c.r > c.g * 1.18 && c.g > c.b * 1.15) return 'wood';
+    return 'concrete';
+  }
+  return 'paint';
+}
+
+/**
+ * Automatically attaches material-specific procedural roughnessMap & normalMap noise
+ * to every opaque MeshStandardMaterial in the scene that doesn't already have one.
+ */
+export function applySurfaceNoise(root: THREE.Object3D) {
+  const seen = new Set<THREE.Material>();
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const mats = [o.material].flat();
+    let uvScale = 0;
+    for (const m of mats) {
+      if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+      if (m.transparent || m.emissiveIntensity > 1.0 || m.userData.noAutoNoise) continue;
+      if (!m.roughnessMap) {
+        const kind = classifyMaterial(m);
+        const maps = getSurfaceMaps(kind);
+        uvScale = maps.uvScale;
+        if (!seen.has(m)) {
+          seen.add(m);
+          m.roughnessMap = maps.roughnessMap;
+          // Roughness map itself encodes each material's real physical roughness range!
+          m.roughness = 1.0;
+          if (maps.normalMap && !m.normalMap && !m.bumpMap) {
+            m.normalMap = maps.normalMap;
+            m.normalScale.setScalar(maps.normalScale);
+          }
+          m.needsUpdate = true;
+        }
+      }
+    }
+    if (uvScale > 0) ensureBoxUv(o.geometry, uvScale);
+  });
+}
+let glassMapsCache: { roughnessMap: THREE.CanvasTexture; normalMap: THREE.CanvasTexture } | undefined;
+
+/** Shared procedural outdoor glass surface maps: subtle FBM dust/smudge/rain-streak roughness + micro-wave normal map. */
+export function getGlassSurfaceMaps(aniso = 4) {
+  if (glassMapsCache) return glassMapsCache;
+  const S = 256;
+  const [rc, rg] = makeCanvas(S, S);
+  const [hc, hg] = makeCanvas(S, S);
+  const rImg = rg.createImageData(S, S);
+  const hImg = hg.createImageData(S, S);
+  const rd = rImg.data, hd = hImg.data;
+  const rnd = makeRnd(907);
+
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4;
+      const smudge = fbm2D((x / S) * 6, (y / S) * 6, 6, 3, 71);
+      const streak = fbm2D((x / S) * 20, (y / S) * 3, 20, 2, 137);
+      const grain = rnd();
+      // Roughness ranges from 0.035 (crystal-clear glint) to 0.21 (subtle outdoor dust/smudge)
+      const rough = Math.round(THREE.MathUtils.clamp(0.035 + smudge * 0.11 + streak * 0.045 + grain * 0.025, 0.03, 0.24) * 255);
+      rd[i] = rd[i + 1] = rd[i + 2] = rough; rd[i + 3] = 255;
+      // Subtle architectural glass waviness + micro-grain height for Sobel normal map
+      const h = Math.round(THREE.MathUtils.clamp(0.5 + (smudge - 0.5) * 0.55 + (grain - 0.5) * 0.22, 0, 1) * 255);
+      hd[i] = hd[i + 1] = hd[i + 2] = h; hd[i + 3] = 255;
+    }
+  }
+  rg.putImageData(rImg, 0, 0);
+  hg.putImageData(hImg, 0, 0);
+
+  const roughnessMap = finalizeDataTex(rc, aniso);
+  const normalMap = heightToNormal(hc, 1.35);
+  normalMap.anisotropy = aniso;
+  return (glassMapsCache = { roughnessMap, normalMap });
+}
 
 export function getGatePbrKit(aniso = 8): GatePbrKit {
   if (kitCache) return kitCache;
@@ -569,13 +901,17 @@ export function getGatePbrKit(aniso = 8): GatePbrKit {
     envMapIntensity: 1.4,
   });
 
-  // Reflective dark architectural window glass (glows softly with realistic indoor room lights at night/sunset!)
+  // Reflective dark architectural window glass with subtle noise normal + roughness maps (glows softly at night/sunset!)
+  const glassMaps = getGlassSurfaceMaps(aniso);
   const glass = new THREE.MeshStandardMaterial({
     color: 0x1e303a,
-    metalness: 0.35,
-    roughness: 0.08,
+    metalness: 0.42,
+    roughness: 1.0,
+    roughnessMap: glassMaps.roughnessMap,
+    normalMap: glassMaps.normalMap,
+    normalScale: new THREE.Vector2(0.08, 0.08),
     envMap,
-    envMapIntensity: 1.45,
+    envMapIntensity: 1.65,
   });
   glass.onBeforeCompile = (shader) => {
     shader.uniforms.uWinGlow = windowGlow;
@@ -650,17 +986,21 @@ export function getGatePbrKit(aniso = 8): GatePbrKit {
 }
 
 /**
- * Generates an ultra-fast 128x128 roughness map + indoor room-light emissive mask from a painted building facade:
- * dark glass window pixels become glossy & reflective in daytime and glow with realistic room lighting at night!
+ * Generates an ultra-fast 128x128 roughness map, metalness map & indoor room-light emissive mask from a painted building facade:
+ * dark glass window pixels become mirror-glossy & catch bright sun glints in daytime (keeping exact window/grille designs)
+ * and glow with realistic room lighting at night!
  */
 export function makeFacadePbrMaterial(map: THREE.CanvasTexture, isBrick: boolean): THREE.MeshStandardMaterial {
   const S = 128;
   const [c, g] = makeCanvas(S, S);
+  const [mc, mg] = makeCanvas(S, S);
   const [ec, eg] = makeCanvas(S, S);
   g.drawImage(map.image as HTMLCanvasElement, 0, 0, S, S);
   const img = g.getImageData(0, 0, S, S);
+  const mImg = mg.createImageData(S, S);
   const eImg = eg.createImageData(S, S);
-  const d = img.data, ed = eImg.data;
+  const d = img.data, md = mImg.data, ed = eImg.data;
+  const rnd = makeRnd(isBrick ? 613 : 619);
   for (let y = 0; y < S; y++) {
     // Subtle vertical room ceiling-light gradient (brighter near top of each window)
     const ceilingFactor = 0.65 + 0.35 * (1 - y / S);
@@ -668,10 +1008,15 @@ export function makeFacadePbrMaterial(map: THREE.CanvasTexture, isBrick: boolean
       const i = (y * S + x) * 4;
       const r = d[i] / 255, gr = d[i + 1] / 255, b = d[i + 2] / 255;
       const lum = 0.299 * r + 0.587 * gr + 0.114 * b;
-      const isGlass = lum < 0.36 && b >= r - 0.06;
-      const rough = isGlass ? 28 : 216;
+      const isGlass = lum < 0.38 && b >= r - 0.06;
+      // Add organic FBM dust/smudge noise to glass roughness (0.04..0.19) so sunlight sparkles naturally
+      const noise = isGlass ? fbm2D((x / S) * 10, (y / S) * 10, 10, 2, 71) * 0.11 + rnd() * 0.04 : 0;
+      const rough = isGlass ? Math.round((0.04 + noise) * 255) : 218;
+      const metal = isGlass ? 108 : 6;  // glossy glass reflectance (0.42), matte wall (0.02)
       d[i] = d[i + 1] = d[i + 2] = rough;
       d[i + 3] = 255;
+      md[i] = md[i + 1] = md[i + 2] = metal;
+      md[i + 3] = 255;
       // Emissive window mask (white where glass is, black on brick/plaster walls)
       const em = isGlass ? Math.round(255 * ceilingFactor) : 0;
       ed[i] = ed[i + 1] = ed[i + 2] = em;
@@ -679,23 +1024,28 @@ export function makeFacadePbrMaterial(map: THREE.CanvasTexture, isBrick: boolean
     }
   }
   g.putImageData(img, 0, 0);
+  mg.putImageData(mImg, 0, 0);
   eg.putImageData(eImg, 0, 0);
   const roughnessMap = finalizeDataTex(c, 4);
+  const metalnessMap = finalizeDataTex(mc, 4);
   const emissiveMap = finalizeDataTex(ec, 4);
+  const normalMap = heightToNormal(map.image as HTMLCanvasElement, isBrick ? 3.4 : 1.8);
+  normalMap.anisotropy = 4;
 
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map,
-    bumpMap: map,
-    bumpScale: isBrick ? 0.06 : 0.025,
+    normalMap,
+    normalScale: new THREE.Vector2(isBrick ? 1.15 : 0.55, isBrick ? 1.15 : 0.55),
     roughnessMap,
     roughness: 1.0,
-    metalness: 0.12,
+    metalnessMap,
+    metalness: 1.0,
     emissive: new THREE.Color(0xffffff),
     emissiveMap,
     emissiveIntensity: 1.0,
     envMap: campusEnvMap(),
-    envMapIntensity: 0.88,
+    envMapIntensity: 1.60,
   });
   // Per-room realistic night luminosity (~82% windows lit with warm-white / fluorescent tube tones, 0% in daytime!)
   mat.onBeforeCompile = (shader) => {
@@ -710,5 +1060,5 @@ export function makeFacadePbrMaterial(map: THREE.CanvasTexture, isBrick: boolean
         vec3 roomTint = mix(vec3(1.0, 0.76, 0.46), vec3(1.0, 0.88, 0.70), smoothstep(0.42, 0.84, rh2));
         totalEmissiveRadiance *= roomTint * roomOn * uWinGlow;`);
   };
-  return enhanceAtmosphere(mat, 0.18, isBrick ? 'facBrickLit' : 'facPlasterLit');
+  return enableParallaxRelief(enhanceAtmosphere(mat, 0.18, isBrick ? 'facBrickLit' : 'facPlasterLit'), map, isBrick ? 0.016 : 0.006, isBrick ? 'facBrickPom' : 'facPlasterPom');
 }

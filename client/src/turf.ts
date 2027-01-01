@@ -28,11 +28,28 @@ function groundPlan(map: GameMap, scene: THREE.Scene, shapes: Map<string, RoadSh
   for (const b of map.buildings) cut([b.outer, ...b.holes], 0.7);
   for (const p of map.houses) cut([p.ring], 1.6);
   cut([PATH.map(onLibrary)], 0.6);
-  for (const { line, left, right } of shapes.values()) line.slice(1).forEach((b, i) => {
-    const a = line[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, at = (p: Pt, o: number): Pt => [p[0] + nx * o, p[1] + nz * o];
-    cut([[at(a, -left[i]), at(b, -left[i + 1]), at(b, right[i + 1]), at(a, right[i])]], 1.2);
-  });
-  for (const r of map.roads) { if (shapes.has(r.id)) continue; bare.beginPath(); r.points.forEach(([x, z], i) => (i ? bare.lineTo(x, z) : bare.moveTo(x, z))); bare.lineWidth = r.width + (r.width > 3 ? 2.6 : 1.7); bare.stroke(); }
+  for (const { line, left, right } of shapes.values()) {
+    if (line.length < 2) continue;
+    const dir = (s: Pt, e: Pt) => { const l = Math.hypot(e[0] - s[0], e[1] - s[1]) || 1; return [(e[0] - s[0]) / l, (e[1] - s[1]) / l] as Pt; };
+    const L: Pt[] = [], R: Pt[] = [];
+    line.forEach((p, i) => {
+      const d1 = i ? dir(line[i - 1], p) : dir(p, line[i + 1]), d2 = i + 1 < line.length ? dir(p, line[i + 1]) : d1;
+      const tx = d1[0] + d2[0], tz = d1[1] + d2[1], tl = Math.hypot(tx, tz) || 1, ux = tx / tl, uz = tz / tl;
+      const k = Math.min(1.6, 1 / Math.max(0.25, ux * d1[0] + uz * d1[1]));
+      L.push([p[0] + uz * left[i] * k, p[1] - ux * left[i] * k]);
+      R.push([p[0] - uz * right[i] * k, p[1] + ux * right[i] * k]);
+    });
+    cut([[...L, ...R.reverse()]], 1.45);
+    const cap = Math.min(left[0], right[0], left.at(-1)!, right.at(-1)!) + 1.45;
+    for (const [x, z] of [line[0], line.at(-1)!]) { bare.beginPath(); bare.arc(x, z, cap, 0, Math.PI * 2); bare.fill(); }
+  }
+  for (const r of map.roads) { if (shapes.has(r.id)) continue; bare.beginPath(); r.points.forEach(([x, z], i) => (i ? bare.lineTo(x, z) : bare.moveTo(x, z))); bare.lineWidth = r.width + (r.width > 3 ? 2.8 : 1.9); bare.stroke(); }
+  // Open concrete drain (Lal Komol pond -> behind Shaheed Minar): keep 3D grass out of the trench & curbs
+  {
+    const ox = -240.52, oz = 18.36, sx = 0.1637, cz = -0.9865;
+    const at = (u: number, s: number): Pt => [ox + sx * s + cz * u, oz + cz * s - sx * u];
+    cut([[at(-0.82, -9.6), at(0.82, -9.6), at(0.82, 124.5), at(-0.82, 124.5)]], 0.35);
+  }
   // Slabs, steps and paths that were built flat on the ground
   const at = [0, 1, 2].map(() => new THREE.Vector3());
   scene.traverse((o) => {

@@ -11,7 +11,7 @@ const NIGHT_LAMPS: [number, number, number, number, number, number][] = [
   [-223.6, 5.7, 215.3, GREEN, 7, 16], [-216.2, 5.7, 216.1, GREEN, 7, 16],  // Main Gate, one over each lane
   [-229.0, 3.6, 109.6, 0xffd690, 12, 22],  // Admin Building golden porch
   [-219.0, 3.8, 108.0, 0xffe0a8, 8, 18],   // Admin courtyard & bollards
-  [-354.4, 3.6, 48.4, 0xfff2dc, 10, 20],   // Obodan Chinho memorial
+  [-354.4, 5.0, 48.4, 0xfff2dc, 12, 24],   // Obodan Chinho memorial
   [-346.5, 4.4, 68.5, 0xffe2b0, 10, 22],   // Transport Section Bus Shed north lamp
   [-346.5, 4.4, 82.0, 0xffe2b0, 10, 22],   // Transport Section Bus Shed south lamp
   [-356.0, 4.5, 86.0, 0xeef4ff, 8, 20],    // Transport Building courtyard
@@ -239,6 +239,83 @@ function createPrecipitation(count: number, kind: 'snow' | 'rain'): THREE.Points
   return pts;
 }
 
+/** GPU-animated atmospheric dust & fireflies: sunlit floating campus dust + low-drifting ground dust by day, glowing fireflies at night (1 draw call). */
+function createAmbientParticles(count: number): THREE.Points {
+  const pos = new Float32Array(count * 3);
+  const seed = new Float32Array(count * 3);
+  let s = 577;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const spanXZ = 46, spanY = 10;
+  for (let i = 0; i < count; i++) {
+    pos[i * 3] = (rnd() - 0.5) * spanXZ;
+    // Concentrate ~60% of dust lower near roads & walkways (0.2..3.5m), rest drifting higher in sunlight
+    const low = i % 5 < 3;
+    pos[i * 3 + 1] = low ? 0.2 + rnd() * 3.4 : 0.6 + rnd() * spanY;
+    pos[i * 3 + 2] = (rnd() - 0.5) * spanXZ;
+    seed[i * 3] = rnd();
+    seed[i * 3 + 1] = 0.55 + rnd() * 0.95;
+    seed[i * 3 + 2] = rnd() * Math.PI * 2;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: clock,
+      uCam: { value: new THREE.Vector3() },
+      uNight: { value: 0 },
+      uWarm: { value: 0 },
+    },
+    vertexShader: `
+      attribute vec3 aSeed;
+      uniform float uTime, uNight;
+      uniform vec3 uCam;
+      varying float vAlpha, vPulse, vKind;
+      void main() {
+        vec3 span = vec3(46.0, 10.0, 46.0);
+        vec3 p = position;
+        float t = uTime * (0.38 + 0.32 * aSeed.y);
+        p.x += sin(t + aSeed.z) * 1.9 + uTime * (0.35 + 0.25 * aSeed.x);
+        p.z += cos(t * 0.8 + aSeed.z * 1.3) * 1.7 + uTime * 0.14;
+        p.y += sin(t * 1.1 + aSeed.x * 6.28) * 0.55;
+        vec3 rel = mod(p - uCam + span * 0.5, span) - span * 0.5;
+        vec3 worldPos = uCam + rel;
+        worldPos.y = mod(p.y, span.y) + 0.2;
+        vec4 mv = viewMatrix * vec4(worldPos, 1.0);
+        float dist = max(-mv.z, 1.0);
+        // Fine sparkling sunlit dust motes + occasional slightly softer drifting haze specks
+        float baseSz = mix(34.0 + aSeed.x * 26.0, 70.0, uNight);
+        gl_PointSize = clamp((baseSz * aSeed.y) / dist, 1.6, 8.5);
+        vKind = aSeed.x;
+        vPulse = mix(0.55 + 0.45 * sin(uTime * 1.4 + aSeed.z * 3.0), pow(0.5 + 0.5 * sin(uTime * 2.6 + aSeed.z * 5.0), 2.5), uNight);
+        vAlpha = smoothstep(25.0, 6.0, dist) * smoothstep(0.18, 0.9, worldPos.y);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uNight, uWarm;
+      varying float vAlpha, vPulse, vKind;
+      void main() {
+        float r = length(gl_PointCoord - 0.5) * 2.0;
+        if (r > 1.0) discard;
+        float glow = exp(-r * r * mix(3.6, 5.2, vKind));
+        vec3 dustCol = mix(vec3(0.95, 0.89, 0.74), vec3(1.0, 0.76, 0.46), uWarm);
+        vec3 fireflyCol = vec3(0.88, 1.0, 0.42);
+        vec3 col = mix(dustCol, fireflyCol, uNight);
+        float strength = mix(0.36 + 0.18 * uWarm, 0.95, uNight);
+        gl_FragColor = vec4(col, glow * vAlpha * vPulse * strength);
+      }
+    `,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.renderOrder = 19;
+  return pts;
+}
+
 /** Manages real-time Day / Sunset / Night lighting, sky, fog, emissive bloom boost, and Snow / Rain weather. */
 export class Environment {
   timeMode: TimeMode;
@@ -251,6 +328,7 @@ export class Environment {
 
   private snow: THREE.Points;
   private rain: THREE.Points;
+  private motes: THREE.Points;
   private skyUniforms: Record<string, THREE.IUniform>;
   private hemi: THREE.HemisphereLight;
   private sun: THREE.DirectionalLight;
@@ -297,7 +375,8 @@ export class Environment {
 
     this.snow = createPrecipitation(touch ? 650 : 1400, 'snow');
     this.rain = createPrecipitation(touch ? 650 : 1400, 'rain');
-    scene.add(this.snow, this.rain);
+    this.motes = createAmbientParticles(touch ? 150 : 480);
+    scene.add(this.snow, this.rain, this.motes);
     this.apply();
   }
 
@@ -399,11 +478,15 @@ export class Environment {
     this.lastLampX = Infinity; // force immediate lamp snap on next update
     this.onModeChange?.(this.activeTime);
 
-    // 5. Precipitation visibility
+    // 5. Precipitation & ambient particle visibility
     this.snow.visible = isSnow;
     this.rain.visible = isRain;
+    this.motes.visible = !isRain;
     (this.snow.material as THREE.ShaderMaterial).uniforms.uNight.value = isNight ? 1 : 0;
     (this.rain.material as THREE.ShaderMaterial).uniforms.uNight.value = isNight ? 1 : 0;
+    const mUni = (this.motes.material as THREE.ShaderMaterial).uniforms;
+    mUni.uNight.value = isNight ? 1 : 0;
+    mUni.uWarm.value = isSunset || isSunrise ? 1 : 0;
   }
 
   /** Puts the sun (at night the moon) where the clock says. A time chosen in the settings has its own hour. */
@@ -418,6 +501,9 @@ export class Environment {
 
   update(camera: THREE.PerspectiveCamera) {
     const camPos = camera.position;
+    if (this.motes.visible) {
+      (this.motes.material as THREE.ShaderMaterial).uniforms.uCam.value.copy(camPos);
+    }
     if (this.activeWeather === 'snow') {
       (this.snow.material as THREE.ShaderMaterial).uniforms.uCam.value.copy(camPos);
     } else if (this.activeWeather === 'rain') {

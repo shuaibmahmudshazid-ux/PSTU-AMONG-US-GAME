@@ -74,6 +74,12 @@ function inTheWayOf(shapes: Map<string, RoadShape>) {
   };
 }
 
+/** True if (x, z) lies on a widened pitch/asphalt road or within `gap` meters of its edge. */
+export function onWidenedRoad(shapes: Map<string, RoadShape>) {
+  const inTheWay = inTheWayOf(shapes);
+  return (x: number, z: number, gap = 0): boolean => inTheWay([x, z], gap) !== null;
+}
+
 /** For bushes: the nearest place at least `gap` beside the widened roads, or null where there is none. */
 export function besideRoads(shapes: Map<string, RoadShape>) {
   const inTheWay = inTheWayOf(shapes);

@@ -29,7 +29,7 @@ import { onLang, placeName, tr } from './lang.ts';
 import { Wardrobe } from './wardrobe.ts';
 import { WaterReflection } from './water-reflection.ts';
 import { PostFx } from './postfx.ts';
-import { separateGlow } from './pbr.ts';
+import { initSceneHdri, separateGlow } from './pbr.ts';
 import { inTunnel } from '../../shared/tunnel.ts';
 import { joinNear, splitWide, Tiny } from './split.ts';
 import { Environment, type TimeMode, type WeatherMode } from './environment.ts';
@@ -52,6 +52,7 @@ async function boot() {
   const world = new CollisionWorld(map);
   await nextFrame();
   const scene = buildScene(map, renderer.capabilities.getMaxAnisotropy(), world.roads);
+  initSceneHdri(renderer, scene);
   const sky = createSky(touch);
   const tables = ZONES.map((z) => createMeetingTable(z.table));
   scene.add(sky, ...tables);
@@ -197,9 +198,9 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 sun.castShadow = true;
-sun.shadow.mapSize.setScalar(2048); // size and reach are the same on phones, or the ground is lit differently there
-sun.shadow.radius = 1.4; // softer, and pots, posts and trunks lose their shadows
-sun.shadow.blurSamples = touch ? 8 : 16;
+sun.shadow.mapSize.setScalar(2048); // fast crisp shadows
+sun.shadow.radius = 1.4;
+sun.shadow.blurSamples = touch ? 8 : 12;
 const shadowAt = { x: Infinity, z: Infinity };
 function updateShadow(x: number, z: number) {
   if (!env.sunMoved && Math.hypot(x - shadowAt.x, z - shadowAt.z) < 12) return;

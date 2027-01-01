@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GameMap } from '../../shared/map.ts';
+import { isReplacedByOuterGate } from '../../shared/outer-gates.ts';
 import { Painter } from './paint.ts';
 import { canvasTexture } from './textures.ts';
 
@@ -27,6 +28,7 @@ export function createBazaar(map: GameMap): THREE.Group {
     c.set(hex); for (let i = 0; i < 6; i++) roof.color.push(c.r, c.g, c.b);
   };
   map.houses.forEach((h, n) => {
+    if (isReplacedByOuterGate(h.at[0], h.at[1])) return;
     const w = h.w / 2, d = h.d / 2, top = h.h, wall = WALLS[h.tone], t = h.tone;
     p.at(h.at[0], h.at[1], h.a); m.makeRotationY(h.a).setPosition(h.at[0], 0, h.at[1]);
     if (h.kind === 'shop') {

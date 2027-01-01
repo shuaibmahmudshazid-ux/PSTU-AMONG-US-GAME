@@ -4,7 +4,7 @@ import { distToSegment, pointInRing } from '../../shared/collision.ts';
 import * as THREE from 'three';
 import type { GameMap, Pt } from '../../shared/map.ts';
 import { canvasTexture } from './textures.ts';
-import { campusEnvMap, enhanceAtmosphere } from './pbr.ts';
+import { campusEnvMap, enableParallaxRelief, enhanceAtmosphere, heightToNormal } from './pbr.ts';
 import { type RoadShape, type RoadType, roadTypeOf } from '../../shared/roads.ts';
 import { clock, daylight, SKY, SUN } from './sky.ts';
 import { WATER_Y } from './water-reflection.ts';
@@ -193,8 +193,22 @@ function pattern(size: number, strength: number, paint: (g: CanvasRenderingConte
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.setScalar(1 / size);
   map.anisotropy = anisotropy;
+  // Derive organic roughness variation from the ground tile pattern
+  const rc = document.createElement('canvas'); rc.width = rc.height = 128;
+  const rg = rc.getContext('2d')!; rg.drawImage(map.image as HTMLCanvasElement, 0, 0, 128, 128);
+  const rImg = rg.getImageData(0, 0, 128, 128), rd = rImg.data;
+  for (let i = 0; i < rd.length; i += 4) {
+    const lum = (rd[i] * 0.3 + rd[i + 1] * 0.59 + rd[i + 2] * 0.11) / 255;
+    const rv = Math.round(THREE.MathUtils.clamp(0.74 + lum * 0.24, 0.72, 0.98) * 255);
+    rd[i] = rd[i + 1] = rd[i + 2] = rv; rd[i + 3] = 255;
+  }
+  rg.putImageData(rImg, 0, 0);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.setScalar(1 / size);
+  roughnessMap.anisotropy = anisotropy;
   const material = new THREE.MeshStandardMaterial({
-    map, bumpMap: map, bumpScale: 0.035, roughness: 0.9, metalness: 0.0,
+    map, bumpMap: map, bumpScale: 0.035, roughnessMap, roughness: 1.0, metalness: 0.0,
     envMap: campusEnvMap(), envMapIntensity: 0.22,
     vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, // see foldedFirst()
   });
@@ -205,17 +219,61 @@ function pattern(size: number, strength: number, paint: (g: CanvasRenderingConte
   return enhanceAtmosphere(material, 0.06, `groundPbr${strength}`);
 }
 
-function roadMaterial(paint: (g: CanvasRenderingContext2D, rnd: () => number) => void, anisotropy: number, roughness = 0.82, bumpScale = 0.045) {
+function roadMaterial(
+  paint: (g: CanvasRenderingContext2D, rnd: () => number, hg: CanvasRenderingContext2D) => void,
+  anisotropy: number,
+  roughness = 0.82,
+  bumpScale = 0.045,
+  pomDepth = 0.024,
+) {
   let s = 17;
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const map = canvasTexture(512, 512, (g) => paint(g, rnd));
+  const hCanvas = document.createElement('canvas'); hCanvas.width = hCanvas.height = 512;
+  const hg = hCanvas.getContext('2d')!;
+  hg.fillStyle = '#a8a8a8'; hg.fillRect(0, 0, 512, 512);
+  const map = canvasTexture(512, 512, (g) => paint(g, rnd, hg));
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.anisotropy = anisotropy;
-  return enhanceAtmosphere(new THREE.MeshStandardMaterial({
-    map, bumpMap: map, bumpScale, roughness, metalness: 0.04,
-    envMap: campusEnvMap(), envMapIntensity: roughness < 0.75 ? 0.55 : 0.32,
+  const heightMap = new THREE.CanvasTexture(hCanvas);
+  heightMap.wrapS = heightMap.wrapT = THREE.RepeatWrapping;
+  heightMap.anisotropy = anisotropy;
+  // Crisp tangent-space normal map derived from the dedicated heightMap (raised aggregate/bricks/slabs vs recessed grooves/cracks — zero blotch pimples!)
+  const normalMap = heightToNormal(hCanvas, bumpScale * 34);
+  normalMap.anisotropy = anisotropy;
+  // Smooth subtle roughness variation from the dedicated heightMap (raised worn tops smoother, recessed mortar/cracks/shoulders matte)
+  const S = 128;
+  const rc = document.createElement('canvas'); rc.width = rc.height = S;
+  const rg = rc.getContext('2d')!; rg.drawImage(hCanvas, 0, 0, S, S);
+  const rImg = rg.getImageData(0, 0, S, S), rd = rImg.data;
+  for (let i = 0; i < rd.length; i += 4) {
+    const h = rd[i] / 255;
+    const rv = Math.round(THREE.MathUtils.clamp(roughness + 0.10 - h * 0.20, 0.50, 0.96) * 255);
+    rd[i] = rd[i + 1] = rd[i + 2] = rv; rd[i + 3] = 255;
+  }
+  rg.putImageData(rImg, 0, 0);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = anisotropy;
+  const isBrick = bumpScale >= 0.06;
+  const nScale = isBrick ? 0.78 : 0.36;
+  const mat = enhanceAtmosphere(new THREE.MeshStandardMaterial({
+    map, normalMap, normalScale: new THREE.Vector2(nScale, nScale), roughnessMap, roughness: 1.0, metalness: 0.05,
+    envMap: campusEnvMap(), envMapIntensity: roughness < 0.75 ? 0.58 : 0.42,
     vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, // see foldedFirst()
-  }), roughness < 0.75 ? 0.14 : 0.08, `rd_${roughness}`);
+  }), roughness < 0.75 ? 0.12 : 0.08, `rd_${roughness}`);
+  return enableParallaxRelief(mat, heightMap, pomDepth, isBrick ? 'rdBrickPom' : 'rdPom');
+}
+
+/** Fills a 512x512 height canvas with ultra-dense 1px fine crushed-stone micro-aggregate (realistic road grit, zero big dots!). */
+function fillFineRoadGrit(hg: CanvasRenderingContext2D, rnd: () => number, base = 158, spread = 88) {
+  const img = hg.getImageData(0, 0, 512, 512), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    // 100% dense pixel-level fine mineral aggregate (1px = ~1.5cm real crushed stone!)
+    const g1 = rnd(), g2 = rnd();
+    const v = Math.max(24, Math.min(248, Math.round(base + (g1 * 0.65 + g2 * 0.35 - 0.5) * spread)));
+    d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+  }
+  hg.putImageData(img, 0, 0);
 }
 
 /** Draws something at a random place, repeated over the edges so that the tile has no seam. */
@@ -489,7 +547,7 @@ let grassMaterial: THREE.MeshStandardMaterial;
 export function grassGround(): THREE.MeshStandardMaterial {
   const m = grassMaterial.clone();
   m.onBeforeCompile = grassMaterial.onBeforeCompile;
-  return Object.assign(m, { transparent: false, depthWrite: true, vertexColors: false, side: THREE.FrontSide });
+  return Object.assign(m, { transparent: false, depthWrite: true, vertexColors: false, side: THREE.FrontSide, roughnessMap: null, roughness: 0.9 });
 }
 
 /** Ground, fields, 3D sunken ponds and textured roads. */
@@ -571,63 +629,99 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
     }
   }, aniso);
 
-  // 1. Bitumen / Asphalt highway texture: dark weathered blacktop, wheel tracks, cracks & faded white dashed centerline
-  const asphaltMat = roadMaterial((g, rnd) => {
+  // 1. Bitumen / Asphalt highway texture: dark weathered blacktop, dense fine aggregate, wheel tracks, cracks & dashed centerline
+  const asphaltMat = roadMaterial((g, rnd, hg) => {
     g.fillStyle = '#5c6064'; g.fillRect(0, 0, 512, 512);
+    fillFineRoadGrit(hg, rnd, 162, 108);
     // Dusty lighter shoulder edges
     for (const [x0, x1] of [[0, 44], [512, 468]] as const) {
       const f = g.createLinearGradient(x0, 0, x1, 0); f.addColorStop(0, '#968f8088'); f.addColorStop(1, '#968f8000');
       g.fillStyle = f; g.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), 512);
     }
-    // Darker dual wheel tracks
-    for (const x of [142, 370]) { g.fillStyle = '#3a3d4033'; g.fillRect(x - 42, 0, 84, 512); }
+    // Darker dual wheel tracks (subtle shallow wear)
+    for (const x of [142, 370]) {
+      g.fillStyle = '#3a3d4033'; g.fillRect(x - 42, 0, 84, 512);
+      hg.fillStyle = 'rgba(130,130,130,0.22)'; hg.fillRect(x - 38, 0, 76, 512);
+    }
     blotches(g, rnd, 28, 56, '#43474b44', '#7e818433');
-    scatter(g, rnd, 6500, (a) => { g.fillStyle = a < 0.55 ? '#3e414470' : '#8a8e9166'; g.fillRect(0, 0, 2.2, 2); }, 6);
-    g.strokeStyle = '#32353877'; g.lineWidth = 1.4;
-    scatter(g, rnd, 8, (a, b) => { g.beginPath(); g.moveTo(-30, 0); g.lineTo(-8, 9 * a); g.lineTo(10, -7 * b); g.lineTo(30, 5); g.stroke(); }, 50);
+    // Dense fine 1px mineral aggregate grain in albedo
+    scatter(g, rnd, 14000, (a) => { g.fillStyle = a < 0.55 ? '#3e414468' : '#8a8e915c'; g.fillRect(0, 0, 1.2, 1.2); }, 4);
+    // Crisp thin recessed asphalt cracks
+    g.strokeStyle = '#32353877'; g.lineWidth = 1.2;
+    hg.strokeStyle = '#202020'; hg.lineWidth = 1.5;
+    for (let i = 0; i < 8; i++) {
+      const cx = rnd() * 512, cy = rnd() * 512, a = rnd(), b = rnd(), ang = rnd() * 6.28;
+      for (const ctx of [g, hg]) {
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
+        ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(-8, 9 * a); ctx.lineTo(10, -7 * b); ctx.lineTo(30, 5); ctx.stroke();
+        ctx.restore();
+      }
+    }
     // Faded white dashed centerline (u = 0.5)
     g.fillStyle = '#e6e4dccc';
     g.fillRect(250, 32, 12, 168);
     g.fillRect(250, 288, 12, 168);
-  }, aniso, 0.68, 0.045);
+  }, aniso, 0.68, 0.045, 0.010);
 
-  // 1b. Campus Pitch / Bitumen road texture: dark charcoal-grey paved pitch without highway dashes
-  const pitchMat = roadMaterial((g, rnd) => {
+  // 1b. Campus Pitch / Bitumen road texture: dense fine-grain dark charcoal pitch without highway dashes
+  const pitchMat = roadMaterial((g, rnd, hg) => {
     g.fillStyle = '#4f5358'; g.fillRect(0, 0, 512, 512);
+    fillFineRoadGrit(hg, rnd, 162, 112);
     for (const [x0, x1] of [[0, 38], [512, 474]] as const) {
       const f = g.createLinearGradient(x0, 0, x1, 0); f.addColorStop(0, '#8e887a77'); f.addColorStop(1, '#8e887a00');
       g.fillStyle = f; g.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), 512);
     }
-    for (const x of [150, 362]) { g.fillStyle = '#36393d33'; g.fillRect(x - 38, 0, 76, 512); }
+    for (const x of [150, 362]) {
+      g.fillStyle = '#36393d33'; g.fillRect(x - 38, 0, 76, 512);
+      hg.fillStyle = 'rgba(130,130,130,0.22)'; hg.fillRect(x - 34, 0, 68, 512);
+    }
     blotches(g, rnd, 28, 54, '#3a3e4244', '#72767b36');
-    scatter(g, rnd, 6500, (a) => { g.fillStyle = a < 0.55 ? '#35383c72' : '#7e828666'; g.fillRect(0, 0, 2.2, 2); }, 6);
-    g.strokeStyle = '#2c2f3366'; g.lineWidth = 1.3;
-    scatter(g, rnd, 7, (a, b) => { g.beginPath(); g.moveTo(-28, 0); g.lineTo(-8, 8 * a); g.lineTo(10, -7 * b); g.lineTo(28, 5); g.stroke(); }, 50);
-  }, aniso, 0.70, 0.045);
+    scatter(g, rnd, 14000, (a) => { g.fillStyle = a < 0.55 ? '#35383c6a' : '#7e82865c'; g.fillRect(0, 0, 1.2, 1.2); }, 4);
+    g.strokeStyle = '#2c2f3366'; g.lineWidth = 1.2;
+    hg.strokeStyle = '#202020'; hg.lineWidth = 1.5;
+    for (let i = 0; i < 7; i++) {
+      const cx = rnd() * 512, cy = rnd() * 512, a = rnd(), b = rnd(), ang = rnd() * 6.28;
+      for (const ctx of [g, hg]) {
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
+        ctx.beginPath(); ctx.moveTo(-28, 0); ctx.lineTo(-8, 8 * a); ctx.lineTo(10, -7 * b); ctx.lineTo(28, 5); ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }, aniso, 0.70, 0.045, 0.010);
 
-  // 2. Poured Concrete (CC/RCC) campus & Pirtola Bazar road texture: light warm grey slabs with transverse expansion joints
-  const concreteMat = roadMaterial((g, rnd) => {
+  // 2. Poured Concrete (CC/RCC) campus & Pirtola Bazar road texture: dense fine concrete grit + recessed expansion joints
+  const concreteMat = roadMaterial((g, rnd, hg) => {
     g.fillStyle = '#c5c1b6'; g.fillRect(0, 0, 512, 512);
-    // Dusty edge wear
+    fillFineRoadGrit(hg, rnd, 195, 68);
     for (const [x0, x1] of [[0, 36], [512, 476]] as const) {
       const f = g.createLinearGradient(x0, 0, x1, 0); f.addColorStop(0, '#9e958466'); f.addColorStop(1, '#9e958400');
       g.fillStyle = f; g.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), 512);
     }
     blotches(g, rnd, 32, 65, '#9d988c40', '#ebe8df44');
-    scatter(g, rnd, 5000, (a) => { g.fillStyle = a < 0.52 ? '#8b867b58' : '#f5f2e966'; g.fillRect(0, 0, 2.2, 2); }, 6);
-    // Transverse concrete slab expansion joint + subtle longitudinal center seam
-    g.strokeStyle = '#736f6588'; g.lineWidth = 3.5;
-    g.beginPath(); g.moveTo(0, 4); g.lineTo(512, 4); g.stroke();
-    g.strokeStyle = '#85807544'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(256, 0); g.lineTo(256, 512); g.stroke();
-    // Hairline concrete cracks
-    g.strokeStyle = '#77736a55'; g.lineWidth = 1.2;
-    scatter(g, rnd, 7, (a, b) => { g.beginPath(); g.moveTo(-28, 0); g.lineTo(-9, 8 * a); g.lineTo(8, -8 * b); g.lineTo(28, 5); g.stroke(); }, 50);
-  }, aniso, 0.84, 0.038);
+    scatter(g, rnd, 11000, (a) => { g.fillStyle = a < 0.52 ? '#8b867b54' : '#f5f2e95c'; g.fillRect(0, 0, 1.3, 1.3); }, 4);
+    // Crisp recessed transverse concrete slab expansion joint + longitudinal center seam
+    g.strokeStyle = '#736f6588'; g.lineWidth = 3.0;
+    hg.strokeStyle = '#181818'; hg.lineWidth = 4.5;
+    for (const ctx of [g, hg]) { ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(512, 4); ctx.stroke(); }
+    g.strokeStyle = '#85807544'; g.lineWidth = 1.8;
+    hg.strokeStyle = '#404040'; hg.lineWidth = 3;
+    for (const ctx of [g, hg]) { ctx.beginPath(); ctx.moveTo(256, 0); ctx.lineTo(256, 512); ctx.stroke(); }
+    g.strokeStyle = '#77736a55'; g.lineWidth = 1.1;
+    hg.strokeStyle = '#303030'; hg.lineWidth = 1.6;
+    for (let i = 0; i < 7; i++) {
+      const cx = rnd() * 512, cy = rnd() * 512, a = rnd(), b = rnd(), ang = rnd() * 6.28;
+      for (const ctx of [g, hg]) {
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
+        ctx.beginPath(); ctx.moveTo(-28, 0); ctx.lineTo(-9, 8 * a); ctx.lineTo(8, -8 * b); ctx.lineTo(28, 5); ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }, aniso, 0.84, 0.038, 0.011);
 
   // 3. Herringbone Red Brick Soling (HBB) texture: Keramat Ali Hall Road, Taltola Road, Paris Road
-  const brickMat = roadMaterial((g, rnd) => {
+  const brickMat = roadMaterial((g, rnd, hg) => {
     g.fillStyle = '#c3b293'; g.fillRect(0, 0, 512, 512); // sandy mortar base
+    hg.fillStyle = '#242424'; hg.fillRect(0, 0, 512, 512); // recessed mortar grooves
     const tones = ['#a4553d', '#984c36', '#b16349', '#8c4532', '#ab5c42', '#9b543e'];
     const cell = 32; // herringbone unit (each brick is 2x1 cells)
     for (let gy = -2; gy < 18; gy++) {
@@ -639,20 +733,26 @@ export function addGround(scene: THREE.Scene, map: GameMap, maxAnisotropy: numbe
         g.fillStyle = tones[Math.floor(rnd() * tones.length)];
         g.fillRect(x + 1.5, y + 1.5, w, h);
         g.fillStyle = '#ffffff18'; g.fillRect(x + 1.5, y + 1.5, w, 3);
+        const hv = 200 + Math.floor(rnd() * 44);
+        hg.fillStyle = `rgb(${hv},${hv},${hv})`;
+        hg.fillRect(x + 2.5, y + 2.5, w - 2, h - 2);
       }
     }
-    // Dusty sand drifting over bricks
     blotches(g, rnd, 24, 58, '#8a745744', '#dfd2b555');
-    scatter(g, rnd, 3200, (a) => { g.fillStyle = a < 0.5 ? '#6e3a2844' : '#e6d8b955'; g.fillRect(0, 0, 2.5, 2); }, 6);
-  }, aniso, 0.80, 0.065);
+    scatter(g, rnd, 5000, (a) => { g.fillStyle = a < 0.5 ? '#6e3a2844' : '#e6d8b955'; g.fillRect(0, 0, 1.5, 1.5); }, 4);
+  }, aniso, 0.80, 0.065, 0.022);
 
-  // 4. Compacted Earth / Gravel path texture
-  const earthMat = roadMaterial((g, rnd) => {
+  // 4. Compacted Earth / Gravel path texture: ultra-dense fine gravel grit + subtle wheel ruts
+  const earthMat = roadMaterial((g, rnd, hg) => {
     g.fillStyle = '#baa37d'; g.fillRect(0, 0, 512, 512);
-    for (const x of [160, 352]) { g.fillStyle = '#99825c35'; g.fillRect(x - 34, 0, 68, 512); }
+    fillFineRoadGrit(hg, rnd, 150, 125);
+    for (const x of [160, 352]) {
+      g.fillStyle = '#99825c35'; g.fillRect(x - 34, 0, 68, 512);
+      hg.fillStyle = 'rgba(105,105,105,0.28)'; hg.fillRect(x - 30, 0, 60, 512);
+    }
     blotches(g, rnd, 36, 60, '#967d5948', '#d9c8a448');
-    scatter(g, rnd, 4000, (a) => { g.fillStyle = a < 0.55 ? '#7c684866' : '#e8dec570'; g.fillRect(0, 0, 3, 2.2); }, 8);
-  }, aniso, 0.92, 0.05);
+    scatter(g, rnd, 12000, (a) => { g.fillStyle = a < 0.55 ? '#7c684862' : '#e8dec566'; g.fillRect(0, 0, 1.5, 1.3); }, 4);
+  }, aniso, 0.92, 0.05, 0.012);
 
   const flat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   const { basin, banks, water } = buildPonds(map, aniso);

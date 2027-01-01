@@ -16,12 +16,13 @@ export const CAMPUS_FENCES: CampusFence[] = [
 
 /** Benches around the playground, along Paris Road, in the hall garden and on the Keramat Ali Hall drive. */
 export const BENCHES: (Placed & { style: 'green' | 'red' | 'steel' | 'pstu' | 'pstu-flat' })[] = [
-  ...Array.from({ length: 6 }, (_, i) => ({ style: 'green' as const, at: [-316 + i * 14, -110.8 + i * 2.2] as Pt, a: -0.16 })),
-  // 4 concrete PSTU benches along the south edge of Central Playground (north of Paris Road trees, facing into the field)
-  { style: 'pstu', at: [-327.0, 2.6], a: 2.98 },
-  { style: 'pstu', at: [-310.0, 5.4], a: 2.98 },
-  { style: 'pstu', at: [-291.0, 8.5], a: 2.98 },
-  { style: 'pstu', at: [-273.0, 11.5], a: 2.98 },
+  ...Array.from({ length: 6 }, (_, i) => ({ style: 'pstu' as const, at: [-316 + i * 14, -110.8 + i * 2.2] as Pt, a: -0.16 })),
+  // 4 concrete PSTU benches along the south edge of Central Playground (tucked right beside the Paris Road trees, facing into the field)
+  ...[25.5, 47.5, 69.5, 80.5].map((s) => ({
+    style: 'pstu' as const,
+    at: [-354.25 + 0.99123 * s - 0.13236 * -4.25, 7.69 + 0.13236 * s + 0.99123 * -4.25] as Pt,
+    a: 3.01,
+  })),
   // 1 concrete PSTU bench on the east edge of Central Playground (west of Central Mosque, facing west into the field)
   { style: 'pstu', at: [-243.0, 3.2], a: -1.735 },
   // 4 backless concrete sitting benches along the south side of Paris Road (between brick road and Lal Komol pond, centered between palms)
@@ -44,7 +45,7 @@ export const EASYBIKES: Placed[] = [
   { at: [-26.2, 86.5], a: 1.45 }, { at: [43.1, 52.5], a: 0.2 }, { at: [52.5, 75.5], a: 3.1 }, { at: [-227.5, 239], a: 0.9 }, { at: [-234, 234.6], a: 0.95 },
   { at: [-368.5, 50.2], a: 1.5 }, { at: [-118, 81.1], a: 1.65 }, { at: [56.6, 169.5], a: 0.1 },
 ];
-export const MEMORIAL = { at: [-354.4, 48.4] as Pt, radius: 2.6, a: -0.75 };
+export const MEMORIAL = { at: [-354.4, 48.4] as Pt, radius: 2.6, scale: 1.5, a: -0.75 };
 export const FLOWER_BED = { at: [-275, -170] as Pt, rx: 6, rz: 3.6 };
 export const NORTH_POLES: Pt[] = [[-183.2, 25.2], [-149.3, 27.7], [-118.2, 30.8], [-86.4, 34.2], [-49.6, 36.4]];
 
@@ -71,7 +72,7 @@ export function campusObstacles(): Obstacle[] {
     ...EASYBIKES.map((b) => ({ ring: footprint(b, 1.3, 2.7), height: 0 })),
     ...[...LAMPS, ...FLOODLIGHTS, ...NORTH_POLES].map((p) => post(p)),
     ...GOALS.flatMap((g) => footprint(g, 7.3, 0.01).slice(0, 2).map((p) => post(p))),
-    { ring: oval(MEMORIAL.at, MEMORIAL.radius, MEMORIAL.radius), height: 0.8 },
+    { ring: oval(MEMORIAL.at, MEMORIAL.radius * MEMORIAL.scale, MEMORIAL.radius * MEMORIAL.scale), height: 0.8 * MEMORIAL.scale },
     { ring: oval(FLOWER_BED.at, FLOWER_BED.rx, FLOWER_BED.rz), height: 0 },
   ];
 }

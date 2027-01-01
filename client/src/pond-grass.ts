@@ -4,6 +4,7 @@ import { deckHeight } from '../../shared/bridge.ts';
 import { cementDeckHeight } from '../../shared/pirtola-bridge.ts';
 import type { GameMap } from '../../shared/map.ts';
 import { random } from '../../shared/trees.ts';
+import { onWidenedRoad } from '../../shared/roads.ts';
 import { afterGround, BANK_MID, pondRims } from './ground.ts';
 import { plantMaterial } from './trees.ts';
 
@@ -38,6 +39,7 @@ export class PondGrass {
 
   constructor(scene: THREE.Scene, map: GameMap, world: CollisionWorld, private range: number) {
     const rnd = random(909), o = new THREE.Object3D(), c = new THREE.Color(), material = plantMaterial();
+    const onWide = onWidenedRoad(world.roads);
     const lists = new Map<string, { matrix: THREE.Matrix4; color: THREE.Color }[]>();
     for (const { rim, shore } of pondRims(map)) rim.forEach((a, i) => {
       const j = (i + 1) % rim.length, b = rim[j], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -47,7 +49,7 @@ export class PondGrass {
           const k = rnd(), down = from + rnd() * (to - from), turn = (rnd() - 0.5) * 0.9, big = size * (0.7 + rnd() * 0.6), tone = [rnd(), rnd()];
           const x0 = a[0] + (b[0] - a[0]) * k, z0 = a[1] + (b[1] - a[1]) * k, sx = shore[i][0] + (shore[j][0] - shore[i][0]) * k, sz = shore[i][1] + (shore[j][1] - shore[i][1]) * k;
           const x = x0 + (sx - x0) * down, z = z0 + (sz - z0) * down;
-          if (world.onRoad(x0, z0, 0.35) || world.onRoad(x, z, 0.35) || world.insideBuilding(x, z) || deckHeight(x, z) >= 0 || cementDeckHeight(x, z) >= 0) continue;
+          if (world.onRoad(x0, z0, 0.75) || world.onRoad(x, z, 0.75) || onWide(x0, z0, 0.75) || onWide(x, z, 0.75) || world.insideBuilding(x, z) || deckHeight(x, z) >= 0 || cementDeckHeight(x, z) >= 0) continue;
           o.position.set(x, down > 0 ? BANK_MID * down * 2 : 0, z);
           o.rotation.y = Math.atan2(sx - x0, sz - z0) + turn; o.scale.set(big, big, big); o.updateMatrix();
           const key = `${hang},${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
